@@ -1,14 +1,6 @@
 // ==========================================
 // СИСТЕМА АВТОРИЗАЦИИ И СОТРУДНИКОВ (МОК-БД)
 // ==========================================
-const DEFAULT_USERS = [
-    { id: 1, fullName: 'Администраторов А.А.', login: 'admin', passwordHash: 'hash_admin123', role: 'Администратор', status: 'active' },
-    { id: 2, fullName: 'Соколов В.М.', login: 'sokolov', passwordHash: 'hash_123456', role: 'Руководитель', status: 'active' },
-    { id: 3, fullName: 'Ковалёва Е.С.', login: 'kovaleva', passwordHash: 'hash_123456', role: 'Приёмщик', status: 'active' },
-    { id: 4, fullName: 'Петров И.И.', login: 'petrov', passwordHash: 'hash_123456', role: 'Инженер', status: 'active' },
-    { id: 5, fullName: 'Смирнов А.В.', login: 'smirnov', passwordHash: 'hash_123456', role: 'Инженер', status: 'blocked' }
-];
-
 function getUsersDB() {
     const saved = localStorage.getItem('tgt_users_db');
     if (saved) return JSON.parse(saved);
@@ -16,16 +8,32 @@ function getUsersDB() {
     return DEFAULT_USERS;
 }
 
+const DEFAULT_LOCATIONS = [
+    { code: '701', region: '7', city: 'Минск', type: 'SC', legal: 'ЗАО «ТГТ»', name: 'Главный СЦ', address: 'г. Минск, пр-т Дзержинского, 90, пом. 417', status: 'Активна' },
+    { code: '702', region: '7', city: 'Минск', type: 'PPV', legal: 'ЗАО «ТГТ»', name: 'ППВ Дзержинского', address: 'г. Минск, ул. Кульман, 1', status: 'Активна' },
+    { code: '451', region: '4', city: 'Гродно', type: 'ASC', legal: 'ООО «Салби-Плюс»', name: 'АСЦ Салби-Плюс', address: 'г. Гродно, ул. Ленина, 10', status: 'Активна' }
+];
+
+function getLocationsDB() {
+    const saved = localStorage.getItem('tgt_locations_db');
+    if (saved) return JSON.parse(saved);
+    localStorage.setItem('tgt_locations_db', JSON.stringify(DEFAULT_LOCATIONS));
+    return DEFAULT_LOCATIONS;
+}
+
+function saveLocationsDB(locs) {
+    localStorage.setItem('tgt_locations_db', JSON.stringify(locs));
+}
+
 function saveUsersDB(users) {
     localStorage.setItem('tgt_users_db', JSON.stringify(users));
 }
 
 function getCurrentUser() {
-    const userId = parseInt(localStorage.getItem('tgt_current_user_id'));
+    const userId = parseInt(localStorage.getItem('tgt_current_user_id'), 10);
     if (!userId) return null;
     const users = getUsersDB();
     const user = users.find(u => u.id === userId);
-    // Если сотрудника заблокировали или удалили — сбрасываем сессию
     if (!user || user.status !== 'active') {
         localStorage.removeItem('tgt_current_user_id');
         return null;
@@ -33,7 +41,6 @@ function getCurrentUser() {
     return user;
 }
 
-// Защита закрытого контура (срабатывает мгновенно при загрузке скрипта)
 (function checkAuthGuard() {
     const page = window.location.pathname.split('/').pop() || 'index.html';
     const currentUser = getCurrentUser();
@@ -46,8 +53,10 @@ function getCurrentUser() {
 })();
 
 function fillDemoLogin(login, pass) {
-    document.getElementById('login-username').value = login;
-    document.getElementById('login-password').value = pass;
+    const u = document.getElementById('login-username');
+    const p = document.getElementById('login-password');
+    if (u) u.value = login;
+    if (p) p.value = pass;
 }
 
 function handleLogin(e) {
@@ -82,76 +91,47 @@ function logoutUser() {
 }
 
 // ==========================================
-// БАЗА ДАННЫХ
+// БАЗА ДАННЫХ ЗАПЧАСТЕЙ И ЗАКАЗОВ
 // ==========================================
 const TODAY = new Date(2026, 10, 15);
 const statusMap = ['ОЖИДАНИЕ', 'ДИАГНОСТИКА', 'В РЕМОНТЕ', 'ТЕСТИРОВАНИЕ', 'СБОРКА', 'ЗАВЕРШЕНО'];
 
-// --- Склад ---
-const appliances = [
-    { id: 'R101-200', name: 'Электрический кухонный комбайн 9 в 1 R101-200, 1500 Вт', img: 'https://mns-basket-cdn-03.geobasket.net/vol2549/part254927/254927148/images/big/1.webp' }
-];
-
 let parts = [
-    { id: 1, applianceId: 'R101-200', article: 'R-101-32', name: 'Редуктор для кухонного комбайна', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp', stock: 2, required: 1, expectedQty: 3, expectedDate: '2026-11-20', desc: 'Металлический планетарный редуктор.', note: 'Смазывать литиевой смазкой.', dishwasherSafe: '', dimensions: '12x8x8 см', history: [ { date: '10.11.2026', user: 'Инженер Петров', order: '#2611001-701' } ], waitlist: [ { order: '#2611005-701', user: 'Инженер Иванов', date: '13.11.2026' } ] },
-    { id: 2, applianceId: 'R101-200', article: 'R-101-1', name: 'Чаша блендера, 1500 мл', img: 'https://mns-basket-cdn-02.geobasket.net/vol2207/part220762/220762646/images/c516x688/1.webp', stock: 0, required: 3, expectedQty: 0, expectedDate: '', desc: 'Пластиковая чаша 1.5 л.', note: 'Хрупкий пластик.', dishwasherSafe: 'Да', dimensions: '15x15x25 см', history: [], waitlist: [ { order: '#2611002-702', user: 'Инженер Смирнов', date: '12.11.2026' } ] },
-    { id: 3, applianceId: 'R101-200', article: '', name: 'Нож для мясорубки', img: 'https://mns-basket-cdn-03.geobasket.net/vol2640/part264083/264083793/images/c516x688/1.webp', stock: 13, required: 2, expectedQty: 0, expectedDate: '', desc: 'Нержавеющая сталь.', note: 'Меняется в паре с решеткой.', dishwasherSafe: 'Да', dimensions: '', history: [ { date: '14.11.2026', user: 'Инженер Иванов', order: '#2611003-701' } ], waitlist: [] },
-    { id: 4, applianceId: 'R101-200', article: 'R-101-12', name: 'Насадка пресс 4 в 1', img: 'https://mns-basket-cdn-03.geobasket.net/vol2771/part277104/277104282/images/c516x688/1.webp', stock: 11, required: 0, expectedQty: 0, expectedDate: '', desc: 'Для печенья.', note: '', dishwasherSafe: 'Да', dimensions: '', history: [], waitlist: [] },
-    { id: 5, applianceId: 'R101-200', article: 'R-101-19', name: 'Основная плата управления', img: 'https://mns-basket-cdn-04.geobasket.net/vol10561/part1056176/1056176413/images/c516x688/1.webp', stock: 1, required: 0, expectedQty: 0, expectedDate: '', desc: 'Электронная плата.', note: 'Не бросать!', dishwasherSafe: '', dimensions: '', history: [], waitlist: [] },
-    { id: 6, applianceId: 'R101-200', article: 'R-101-25', name: 'Зубчатый ремень', img: 'https://mns-basket-cdn-03.geobasket.net/vol2821/part282117/282117717/images/c516x688/1.webp', stock: 5, required: 0, expectedQty: 0, expectedDate: '', desc: 'Ремень привода.', note: '', dishwasherSafe: '', dimensions: '', history: [], waitlist: [] }
+    { id: 1, applianceId: 'R101-200', article: 'R-101-32', name: 'Редуктор для кухонного комбайна', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp', cell: 'A-12', stock: 2, required: 1, expectedQty: 3, expectedDate: '2026-11-20', desc: 'Металлический планетарный редуктор.', note: 'Смазывать литиевой смазкой.', dishwasherSafe: '', dimensions: '12x8x8 см', history: [{ date: '10.11.2026', user: 'Инженер Петров', order: '#2611001-701' }], waitlist: [{ order: '#2611005-701', user: 'Инженер Иванов', date: '13.11.2026' }] },
+    { id: 2, applianceId: 'R101-200', article: 'R-101-1', name: 'Чаша блендера, 1500 мл', img: 'https://mns-basket-cdn-02.geobasket.net/vol2207/part220762/220762646/images/c516x688/1.webp', cell: 'B-03', stock: 0, required: 3, expectedQty: 0, expectedDate: '', desc: 'Пластиковая чаша 1.5 л.', note: 'Хрупкий пластик.', dishwasherSafe: 'Да', dimensions: '15x15x25 см', history: [], waitlist: [{ order: '#2611002-702', user: 'Инженер Смирнов', date: '12.11.2026' }] },
+    { id: 3, applianceId: 'R101-200', article: 'R-101-8', name: 'Нож для мясорубки', img: 'https://mns-basket-cdn-03.geobasket.net/vol2640/part264083/264083793/images/c516x688/1.webp', cell: 'A-08', stock: 13, required: 2, expectedQty: 0, expectedDate: '', desc: 'Нержавеющая сталь.', note: 'Меняется в паре с решеткой.', dishwasherSafe: 'Да', dimensions: '', history: [{ date: '14.11.2026', user: 'Инженер Иванов', order: '#2611003-701' }], waitlist: [] },
+    { id: 4, applianceId: 'R101-200', article: 'R-101-12', name: 'Насадка пресс 4 в 1', img: 'https://mns-basket-cdn-03.geobasket.net/vol2771/part277104/277104282/images/c516x688/1.webp', cell: 'C-05', stock: 11, required: 0, expectedQty: 0, expectedDate: '', desc: 'Для печенья.', note: '', dishwasherSafe: 'Да', dimensions: '', history: [], waitlist: [] },
+    { id: 5, applianceId: 'R101-200', article: 'R-101-19', name: 'Основная плата управления', img: 'https://mns-basket-cdn-04.geobasket.net/vol10561/part1056176/1056176413/images/c516x688/1.webp', cell: 'D-01', stock: 1, required: 0, expectedQty: 0, expectedDate: '', desc: 'Электронная плата.', note: 'Не бросать!', dishwasherSafe: '', dimensions: '', history: [], waitlist: [] },
+    { id: 6, applianceId: 'R101-200', article: 'R-101-25', name: 'Зубчатый ремень', img: 'https://mns-basket-cdn-03.geobasket.net/vol2821/part282117/282117717/images/c516x688/1.webp', cell: 'B-07', stock: 5, required: 0, expectedQty: 0, expectedDate: '', desc: 'Ремень привода.', note: '', dishwasherSafe: '', dimensions: '', history: [], waitlist: [] }
 ];
 
-let modelSpecs = { 'R101-200': [ { key: 'Время непрерывной работы', value: '10 минут (перерыв 5)' }, { key: 'Материал шестеренок', value: 'Металл (усиленный)' }, { key: 'Материал аксессуаров', value: 'Нержавеющая сталь' }, { key: 'Обмотка двигателя', value: 'Медная' }, { key: 'Мощность', value: '1500 Вт' } ] };
-let modelNotes = { 'R101-200': "Часто выходит из строя коннектор мясорубки. Проверить деталь R-101-21.\n\nВ последней партии (ноябрь 2026) забыли положить нож для мясорубки!" };
-
-// --- Очередь / Ремонт ---
 const orders = [
-    { id: '2611001-701', client: 'Иванов И.И.', phone: '+375291112233', device: 'R101-200', sn: '123456789', type: 'warranty', currentStep: 0, dateIn: '15.11.2026', deadline: '29.11.2026', engineer: 'Не назначен', diagnosis: { symptom: '', defect: '', text: '', parts: [] }, stepLogs: {}, history: [ { time: '15.11.2026 09:00', user: 'Приемщик', text: 'Заказ создан.' } ] },
-    { id: '2611002-701', client: 'Петров П.П.', phone: '+375292223344', device: 'R101-200', sn: '987654321', type: 'paid', currentStep: 1, dateIn: '15.11.2026', deadline: '25.11.2026', engineer: 'Инженер Смирнов', diagnosis: { symptom: '', defect: '', text: '', parts: [] }, stepLogs: {}, history: [] },
-    { id: '2611003-701', client: 'Сидоров С.С.', phone: '+375293334455', device: 'R101-200', sn: '555666777', type: 'paid', currentStep: 2, dateIn: '12.11.2026', deadline: '20.11.2026', engineer: 'Инженер Петров', diagnosis: { symptom: 'T1', defect: 'Сгорел двигатель', text: 'Замена двигателя', parts: [] }, stepLogs: {}, history: [] },
-    { id: '2611004-702', client: 'ООО Ромашка', phone: '+375294445566', device: 'R101-200', sn: '111222333', type: 'warranty', currentStep: 3, dateIn: '10.11.2026', deadline: '24.11.2026', engineer: 'Инженер Петров', diagnosis: { symptom: 'T2', defect: 'Износ редуктора', text: 'Замена редуктора', parts: [] }, stepLogs: {}, history: [] },
-    { id: '2610998-701', client: 'Смирнов А.А.', phone: '+375295556677', device: 'R101-200', sn: '333444555', type: 'warranty', currentStep: 1, dateIn: '01.11.2026', deadline: '10.11.2026', engineer: 'Инженер Иванов', diagnosis: { symptom: '', defect: '', text: '', parts: [] }, stepLogs: {}, history: [] },
-    { id: 'RX-001451', client: 'WB Return', phone: '-', device: 'R101-200', sn: '999888777', type: 'b2b', currentStep: 4, dateIn: '05.11.2026', deadline: 'Без срока', engineer: 'Инженер Петров', diagnosis: { symptom: 'A1', defect: 'Разбита чаша', text: 'Замена чаши', parts: [] }, stepLogs: {}, history: [] },
-    { id: 'RX-001452', client: 'Ozon Return', phone: '-', device: 'R101-200', sn: '112233445', type: 'b2b', currentStep: 5, dateIn: '01.11.2026', deadline: 'Без срока', engineer: 'Инженер Смирнов', diagnosis: { symptom: 'A1', defect: 'Разбита чаша', text: 'Замена чаши', parts: [] }, stepLogs: {}, history: [] }
+    { id: '2611001-701', client: 'Иванов И.И.', phone: '+375291112233', device: 'R101-200', sn: '123456789', type: 'warranty', currentStep: 0, dateIn: '15.11.2026', deadline: '29.11.2026', engineer: 'Не назначен', diagnosis: { symptom: '', defect: '', text: '', neededParts: [], usedParts: [] }, stepLogs: {}, history: [{ time: '15.11.2026 09:00', user: 'Приемщик', text: 'Заказ создан.' }] },
+    { id: '2611002-701', client: 'Петров П.П.', phone: '+375292223344', device: 'R101-200', sn: '987654321', type: 'paid', currentStep: 1, dateIn: '15.11.2026', deadline: '25.11.2026', engineer: 'Инженер Смирнов', diagnosis: { symptom: '', defect: '', text: '', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] },
+    { id: '2611003-701', client: 'Сидоров С.С.', phone: '+375293334455', device: 'R101-200', sn: '555666777', type: 'paid', currentStep: 2, dateIn: '12.11.2026', deadline: '20.11.2026', engineer: 'Инженер Петров', diagnosis: { symptom: 'T1', defect: 'Сгорел двигатель', text: 'Замена двигателя', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] },
+    { id: '2611004-702', client: 'ООО Ромашка', phone: '+375294445566', device: 'R101-200', sn: '111222333', type: 'warranty', currentStep: 3, dateIn: '10.11.2026', deadline: '24.11.2026', engineer: 'Инженер Петров', diagnosis: { symptom: 'T2', defect: 'Износ редуктора', text: 'Замена редуктора', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] },
+    { id: '2610998-701', client: 'Смирнов А.А.', phone: '+375295556677', device: 'R101-200', sn: '333444555', type: 'warranty', currentStep: 1, dateIn: '01.11.2026', deadline: '10.11.2026', engineer: 'Инженер Иванов', diagnosis: { symptom: '', defect: '', text: '', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] },
+    { id: 'RX-001451', client: 'WB Return', phone: '-', device: 'R101-200', sn: '999888777', type: 'b2b', currentStep: 4, dateIn: '05.11.2026', deadline: 'Без срока', engineer: 'Инженер Петров', diagnosis: { symptom: 'A1', defect: 'Разбита чаша', text: 'Замена чаши', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] },
+    { id: 'RX-001452', client: 'Ozon Return', phone: '-', device: 'R101-200', sn: '112233445', type: 'b2b', currentStep: 5, dateIn: '01.11.2026', deadline: 'Без срока', engineer: 'Инженер Смирнов', diagnosis: { symptom: 'A1', defect: 'Разбита чаша', text: 'Замена чаши', neededParts: [], usedParts: [] }, stepLogs: {}, history: [] }
 ];
 
 const engineerHistoryDB = {
-    'Петров И.И.': [ { order: '2610991-701', device: 'R101-200', work: 'Замена двигателя', date: '14.11.2026' }, { order: '2610995-701', device: 'R101-200', work: 'Чистка редуктора', date: '13.11.2026' }, { order: 'RX-001441', device: 'R101-200', work: 'Замена чаши, тест', date: '12.11.2026' } ],
-    'Смирнов А.В.': [ { order: '2610988-701', device: 'R101-200', work: 'Замена редуктора', date: '14.11.2026' }, { order: '2610992-701', device: 'R101-200', work: 'Диагностика, замена двигателя', date: '13.11.2026' }, { order: 'RX-001440', device: 'R101-200', work: 'Уценка, замена корпуса', date: '11.11.2026' } ],
-    'Иванов С.С.': [ { order: '2610990-701', device: 'R101-200', work: 'Замена чаши блендера', date: '15.11.2026' }, { order: '2610985-702', device: 'R101-200', work: 'Профилактика, смазка', date: '12.11.2026' } ]
-};
-
-// === НОВАЯ БАЗА ДЛЯ РЕМОНТА (ВЗЯТА ИЗ SPA) ===
-const modelKit = {
-    'R101-200': ['Коробка', 'Инструкция', 'Чаша', 'Нож', 'Сетевой шнур']
-};
-
-const masterPartsList = [
-    { id: 'motor', name: 'Двигатель RageX 500W', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp' },
-    { id: 'gearbox', name: 'Редуктор R-101-32', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp' },
-    { id: 'knife', name: 'Нож для мясорубки', img: 'https://mns-basket-cdn-03.geobasket.net/vol2640/part264083/264083793/images/c516x688/1.webp' },
-    { id: 'bowl', name: 'Чаша блендера 1500 мл', img: 'https://mns-basket-cdn-02.geobasket.net/vol2207/part220762/220762646/images/c516x688/1.webp' },
-    { id: 'board', name: 'Плата управления', img: 'https://mns-basket-cdn-04.geobasket.net/vol10561/part1056176/1056176413/images/c516x688/1.webp' }
-];
-
-let availablePartsDB = {
-    'motor': { id: 'motor', name: 'Двигатель RageX 500W', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp', inStock: true, symptom: 'T1 - Не включается' },
-    'gearbox': { id: 'gearbox', name: 'Редуктор R-101-32', img: 'https://mns-basket-cdn-02.geobasket.net/vol10561/part1056176/1056176429/images/c516x688/1.webp', inStock: true, symptom: 'T2 - Не крутится мясорубка' },
-    'knife': { id: 'knife', name: 'Нож для мясорубки', img: 'https://mns-basket-cdn-03.geobasket.net/vol2640/part264083/264083793/images/c516x688/1.webp', inStock: true, symptom: 'A2 - Затупился нож' },
-    'bowl': { id: 'bowl', name: 'Чаша блендера 1500 мл', img: 'https://mns-basket-cdn-02.geobasket.net/vol2207/part220762/220762646/images/c516x688/1.webp', inStock: false, symptom: 'A1 - Разбита чаша' }
+    'Петров И.И.': [{ order: '2610991-701', device: 'R101-200', work: 'Замена двигателя', date: '14.11.2026' }, { order: '2610995-701', device: 'R101-200', work: 'Чистка редуктора', date: '13.11.2026' }, { order: 'RX-001441', device: 'R101-200', work: 'Замена чаши, тест', date: '12.11.2026' }],
+    'Смирнов А.В.': [{ order: '2610988-701', device: 'R101-200', work: 'Замена редуктора', date: '14.11.2026' }, { order: '2610992-701', device: 'R101-200', work: 'Диагностика, замена двигателя', date: '13.11.2026' }, { order: 'RX-001440', device: 'R101-200', work: 'Уценка, замена корпуса', date: '11.11.2026' }],
+    'Иванов С.С.': [{ order: '2610990-701', device: 'R101-200', work: 'Замена чаши блендера', date: '15.11.2026' }, { order: '2610985-702', device: 'R101-200', work: 'Профилактика, смазка', date: '12.11.2026' }]
 };
 
 let activeOrder = null;
 let currentAppliance = null;
 let currentPartId = null;
-let isEditingFaults = false;
 
 // ==========================================
-// ИНИЦИАЛИЗАЦИЯ (ПО НАЛИЧИЮ ЭЛЕМЕНТОВ)
+// ИНИЦИАЛИЗАЦИЯ
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+    renderSidebar();
+
     if (document.getElementById('queue-list')) renderQueue();
-    if (document.getElementById('intake-form')) { changeOrderType(); calcDate(); }
     if (document.getElementById('appliance-grid')) renderCatalog();
     if (document.getElementById('parts-grid')) initPartsPage();
     if (document.getElementById('detail-name-view')) initPartDetailsPage();
@@ -162,6 +142,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (urlParams.get('modal') === 'active') openStatsModal('active');
         if (urlParams.get('modal') === 'overdue') openStatsModal('overdue');
     }
+
+    if (document.getElementById('locations-table-body')) renderLocationsTable();
+    if (document.getElementById('users-table-body')) renderUsersTable();
+    if (document.getElementById('brands-table-body')) { renderBrandsTable(); renderModelsTable(); }
+    if (document.getElementById('ref-screen-brands')) refRender();
 });
 
 // ==========================================
@@ -179,8 +164,8 @@ function openStatsModal(type) {
     } else if (type === 'overdue') {
         filtered = orders.filter(o => {
             if (o.deadline === 'Без срока') return false;
-            const parts = o.deadline.split('.');
-            const dl = new Date(parts[2], parts[1] - 1, parts[0]);
+            const p = o.deadline.split('.');
+            const dl = new Date(p[2], p[1] - 1, p[0]);
             return dl < TODAY && o.currentStep < 5;
         });
         document.getElementById('stats-title').innerText = 'Просроченные заказы';
@@ -194,6 +179,7 @@ function openStatsModal(type) {
 
 function closeStatsModal() {
     const modal = document.getElementById('modal-stats');
+    if (!modal) return;
     modal.classList.add('hidden');
     modal.classList.remove('flex');
 }
@@ -216,8 +202,10 @@ function openEngineerModal(name, count, avg) {
 }
 
 function closeEngineerModal() {
-    document.getElementById('modal-eng').classList.add('hidden');
-    document.getElementById('modal-eng').classList.remove('flex');
+    const modal = document.getElementById('modal-eng');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
 }
 
 // ==========================================
@@ -226,20 +214,22 @@ function closeEngineerModal() {
 function renderQueue() {
     const tbody = document.getElementById('queue-list');
     if (!tbody) return;
-    const q = document.getElementById('global-search').value.toLowerCase();
-    const st = document.getElementById('status-filter').value;
-    const tp = document.getElementById('type-filter').value;
-    let filtered = orders.filter(o => 
+    const q = (document.getElementById('global-search')?.value || '').toLowerCase();
+    const st = document.getElementById('status-filter')?.value || '';
+    const tp = document.getElementById('type-filter')?.value || '';
+    const filtered = orders.filter(o =>
         (o.id.toLowerCase().includes(q) || o.sn.includes(q) || o.client.toLowerCase().includes(q)) &&
-        (st === '' || statusMap[o.currentStep] === st) && (tp === '' || o.type === tp)
+        (st === '' || statusMap[o.currentStep] === st) &&
+        (tp === '' || o.type === tp)
     );
-    document.getElementById('queue-counter').innerText = `Найдено: ${filtered.length}`;
+    const counter = document.getElementById('queue-counter');
+    if (counter) counter.innerText = `Найдено: ${filtered.length}`;
     tbody.innerHTML = '';
     filtered.forEach(o => {
-        let bClass = 'st-wait'; 
-        if (o.currentStep === 1) bClass = 'st-diag'; 
-        if (o.currentStep === 2) bClass = 'st-repair'; 
-        if (o.currentStep === 3 || o.currentStep === 4) bClass = 'st-test'; 
+        let bClass = 'st-wait';
+        if (o.currentStep === 1) bClass = 'st-diag';
+        if (o.currentStep === 2) bClass = 'st-repair';
+        if (o.currentStep === 3 || o.currentStep === 4) bClass = 'st-test';
         if (o.currentStep >= 5) bClass = 'st-ready';
         tbody.innerHTML += `
             <tr onclick="window.location.href='order.html?id=${o.id}'" class="hover:bg-blue-50 cursor-pointer">
@@ -256,65 +246,36 @@ function renderQueue() {
 // НАСТРОЙКИ (settings.html)
 // ==========================================
 function switchSettingsTab(t) {
-    document.getElementById('settings-content-loc').classList.add('hidden');
-    document.getElementById('settings-content-users').classList.add('hidden');
-    document.getElementById('stab-btn-loc').className = "tab-btn py-2 text-slate-500 text-sm";
-    document.getElementById('stab-btn-users').className = "tab-btn py-2 text-slate-500 text-sm";
-    document.getElementById(`settings-content-${t}`).classList.remove('hidden');
-    document.getElementById(`stab-btn-${t}`).className = "tab-btn py-2 active text-sm";
-}
+    document.getElementById('settings-content-loc').classList.toggle('hidden', t !== 'loc');
+    document.getElementById('settings-content-users').classList.toggle('hidden', t !== 'users');
+    document.getElementById('stab-btn-loc').className = t === 'loc' ? 'tab-btn py-2 active text-sm' : 'tab-btn py-2 text-slate-500 text-sm';
+    document.getElementById('stab-btn-users').className = t === 'users' ? 'tab-btn py-2 active text-sm' : 'tab-btn py-2 text-slate-500 text-sm';
 
-// ==========================================
-// ПРИЕМКА (intake.html)
-// ==========================================
-function changeOrderType() {
-    const type = document.querySelector('input[name="order_type"]:checked').value;
-    const clientForm = document.getElementById('client-intake');
-    const b2bForm = document.getElementById('b2b-intake');
-    const orderNumInput = document.getElementById('order-number');
-    const btnAI = document.getElementById('btn-ai-analyze');
-    const aiResultBlock = document.getElementById('ai-result-block');
-    if (type === 'b2b') {
-        clientForm.classList.add('hidden');
-        b2bForm.classList.remove('hidden');
-        b2bForm.classList.add('animate-fade');
-        orderNumInput.value = "RX-001451";
-        orderNumInput.className = "w-full bg-indigo-50 border border-indigo-300 rounded-lg p-2.5 text-lg font-mono font-bold text-indigo-700 outline-none";
-    } else {
-        clientForm.classList.remove('hidden');
-        clientForm.classList.add('animate-fade');
-        b2bForm.classList.add('hidden');
-        orderNumInput.value = "2611001-701"; 
-        orderNumInput.className = "w-full bg-slate-100 border border-slate-300 rounded-lg p-2.5 text-lg font-mono font-bold text-blue-700 outline-none";
-    }
-    const isWarranty = (type === 'warranty');
-    document.getElementById('field-purchase-date').classList.toggle('hidden', !isWarranty);
-    document.getElementById('field-requirement').classList.toggle('hidden', !isWarranty);
-    const isPaid = (type === 'paid');
-    document.getElementById('pricing-block').classList.toggle('hidden', !isPaid);
-    btnAI.classList.toggle('hidden', !isPaid);
-    if (!isPaid) {
-        aiResultBlock.classList.add('hidden');
-        document.getElementById('defect-textarea').value = '';
-    }
+    if (t === 'loc') renderLocationsTable();
+    if (t === 'users') renderUsersTable();
 }
 
 function calcDate() {
-    const days = parseInt(document.getElementById('days-input').value) || 0;
+    const daysEl = document.getElementById('days-input');
+    const outEl = document.getElementById('deadline-date');
+    if (!daysEl || !outEl) return;
+    const days = parseInt(daysEl.value, 10) || 0;
     const deadline = new Date(TODAY.getTime());
     deadline.setDate(deadline.getDate() + days);
-    document.getElementById('deadline-date').value = deadline.toLocaleDateString('ru-RU');
+    outEl.value = deadline.toLocaleDateString('ru-RU');
 }
 
 function calcTotal() {
-    const work = parseFloat(document.getElementById('cost-work').value) || 0;
-    const parts = parseFloat(document.getElementById('cost-parts').value) || 0;
-    document.getElementById('cost-total').value = `${(work + parts).toFixed(2)} BYN`;
+    const work = parseFloat(document.getElementById('cost-work')?.value) || 0;
+    const partsCost = parseFloat(document.getElementById('cost-parts')?.value) || 0;
+    const totalEl = document.getElementById('cost-total');
+    if (totalEl) totalEl.value = `${(work + partsCost).toFixed(2)} BYN`;
 }
 
 function toggleClientType() {
-    const type = document.getElementById('client-type').value;
-    document.getElementById('legal-fields').classList.toggle('hidden', type !== 'legal');
+    const type = document.getElementById('client-type')?.value;
+    const legal = document.getElementById('legal-fields');
+    if (legal) legal.classList.toggle('hidden', type !== 'legal');
 }
 
 function formatPhone(input) {
@@ -328,50 +289,65 @@ function formatPhone(input) {
     input.value = formatted;
 }
 
-function submitForm(e) {
-    e.preventDefault();
-    const type = document.querySelector('input[name="order_type"]:checked').value;
-    if (type === 'b2b') {
-        const qty = parseInt(document.getElementById('b2b-qty').value) || 1;
-        const listDiv = document.getElementById('label-list');
-        listDiv.innerHTML = '';
-        const startNum = 1451; 
-        for(let i = 0; i < qty; i++) {
-            const num = String(startNum + i).padStart(6, '0');
-            listDiv.innerHTML += `<div class="flex justify-between items-center border-b border-slate-200 pb-1 mb-1 last:border-0"><span>RX-${num}</span> <span class="text-xs text-slate-500 bg-white border px-2 py-0.5 rounded">||| |||| || |||</span></div>`;
-        }
-        document.getElementById('modal-labels').classList.remove('hidden');
-        document.getElementById('modal-labels').classList.add('flex');
-		} else {
-				const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-				const orderNum = document.getElementById('order-number').value;
-				if (user) {
-					console.log('Приёмка заказа:', { orderNum, userId: user.id, fullName: user.fullName });
-				}
-				document.getElementById('success-order-num').innerText = orderNum;
-				document.getElementById('modal-success-statuses').classList.remove('hidden');
-				document.getElementById('modal-success-statuses').classList.add('flex');
-			}
-}
-
 function submitB2BForm(e) {
     e.preventDefault();
-    const qty = parseInt(document.getElementById('b2b-qty')?.value) || 1;
+    const qty = parseInt(document.getElementById('b2b-qty')?.value, 10) || 1;
     const source = document.getElementById('b2b-source')?.value || 'B2B';
-    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+    const modelRaw = document.getElementById('b2b-model')?.value || 'R101-200';
+    const barcode = document.getElementById('b2b-barcode')?.value.trim() || '-';
+    const note = document.getElementById('b2b-note')?.value.trim() || '';
+    const is1C = document.getElementById('sync-1c')?.checked || false;
+    const user = getCurrentUser();
     const listDiv = document.getElementById('label-list');
     if (!listDiv) return;
 
-    listDiv.innerHTML = '';
-    const startNum = 1451;
+    const modelClean = modelRaw.split(' ')[0].replace(/[()]/g, '');
+    const existingRxNums = orders
+        .filter(o => o.id && o.id.startsWith('RX-'))
+        .map(o => parseInt(o.id.replace('RX-', ''), 10))
+        .filter(n => !isNaN(n));
+    const maxNum = existingRxNums.length ? Math.max(...existingRxNums) : 1450;
+
+    const newOrdersIds = [];
+    const today = new Date();
+    const dateStr = today.toLocaleDateString('ru-RU');
+
     for (let i = 0; i < qty; i++) {
-        const num = String(startNum + i).padStart(6, '0');
-        listDiv.innerHTML += `<div class="flex justify-between items-center border-b border-slate-200 pb-1 mb-1 last:border-0"><span>RX-${num}</span> <span class="text-xs text-slate-500 bg-white border px-2 py-0.5 rounded">||| |||| || |||</span></div>`;
+        const num = String(maxNum + 1 + i).padStart(6, '0');
+        const orderId = `RX-${num}`;
+        newOrdersIds.push(orderId);
+
+        orders.unshift({
+            id: orderId,
+            client: `Возврат ${source}${is1C ? ' [1С]' : ''}`,
+            phone: '-',
+            device: modelClean,
+            sn: barcode,
+            type: 'b2b',
+            currentStep: 0,
+            dateIn: dateStr,
+            deadline: 'Без срока',
+            engineer: 'Не назначен',
+            diagnosis: { symptom: '', defect: '', text: note, neededParts: [], usedParts: [] },
+            stepLogs: {},
+            history: [{
+                time: today.toLocaleString('ru-RU'),
+                userId: user ? user.id : null,
+                user: user ? `${user.fullName} (ID: ${user.id})` : 'Приёмщик',
+                text: `Возврат из ${source}. Примечание: ${note || '—'}`
+            }]
+        });
     }
 
-    if (user) {
-        console.log('B2B приёмка:', { userId: user.id, fullName: user.fullName, source, qty });
-    }
+    listDiv.innerHTML = '';
+    newOrdersIds.forEach(id => {
+        listDiv.innerHTML += `
+            <div class="flex justify-between items-center border-b border-slate-200 pb-1 mb-1 last:border-0">
+                <span class="font-bold">${id}</span>
+                <span class="text-xs text-slate-500 bg-white border px-2 py-0.5 rounded">||| |||| || |||</span>
+            </div>
+        `;
+    });
 
     const modal = document.getElementById('modal-labels');
     if (modal) {
@@ -381,43 +357,13 @@ function submitB2BForm(e) {
 }
 
 function closeModal() {
-    document.getElementById('modal-labels').classList.add('hidden');
-    document.getElementById('modal-labels').classList.remove('flex');
+    const modal = document.getElementById('modal-labels');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
     alert('Все этикетки созданы. Товары оприходованы.');
     window.location.href = 'queue.html';
-}
-
-function closeSuccessModal() {
-    document.getElementById('modal-success-statuses').classList.add('hidden');
-    document.getElementById('modal-success-statuses').classList.remove('flex');
-    window.location.href = 'queue.html';
-}
-
-function runAIAnalysis() {
-    const type = document.querySelector('input[name="order_type"]:checked').value;
-    if (type !== 'paid') return alert('AI-анализ только для платного ремонта!');
-    const text = document.getElementById('defect-textarea').value.toLowerCase();
-    if (!text) return alert('Введите претензию заказчика!');
-    const btn = document.getElementById('btn-ai-analyze');
-    const originalText = btn.innerHTML;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-2"></i> Анализ...`;
-    btn.disabled = true;
-    setTimeout(() => {
-        const resultBlock = document.getElementById('ai-result-block');
-        let symptomCode = 'T1', partName = 'Требуется диагностика', workCost = 0, partCost = 0;
-        if (text.includes('не включается')) { symptomCode = 'T1'; partName = 'Двигатель (1 шт.)'; workCost = 40; partCost = 45; }
-        else if (text.includes('чаша') || text.includes('разбит')) { symptomCode = 'A1'; partName = 'Чаша блендера (1 шт.)'; workCost = 10; partCost = 25; }
-        else if (text.includes('мясорубк')) { symptomCode = 'T2'; partName = 'Редуктор (1 шт.)'; workCost = 35; partCost = 50; }
-        resultBlock.classList.remove('hidden');
-        document.getElementById('ai-symptom').innerHTML = `• Симптом-код: <span class="font-bold text-indigo-700">${symptomCode}</span>`;
-        document.getElementById('ai-parts').innerHTML = `• Необходимые ЗЧ: <span class="font-bold text-indigo-700">${partName}</span>`;
-        document.getElementById('ai-cost').innerHTML = `• Стоимость: <span class="font-bold text-indigo-700">${workCost + partCost} BYN</span>`;
-        document.getElementById('cost-work').value = workCost;
-        document.getElementById('cost-parts').value = partCost;
-        calcTotal();
-        btn.innerHTML = originalText;
-        btn.disabled = false;
-    }, 1000);
 }
 
 // ==========================================
@@ -448,11 +394,14 @@ function renderPartsGrid() {
     const appParts = parts.filter(p => p.applianceId === currentAppliance);
     document.getElementById('parts-subtitle').innerText = `Найдено позиций: ${appParts.length}`;
     appParts.forEach(part => {
-        let stockClass = part.stock === 0 ? 'text-red-600' : 'text-slate-800';
-        let reqClass = part.required > 0 ? 'text-orange-600' : 'text-slate-400';
+        const stockClass = part.stock === 0 ? 'text-red-600' : 'text-slate-800';
+        const reqClass = part.required > 0 ? 'text-orange-600' : 'text-slate-400';
         const articleHtml = part.article ? `<div class="text-xs font-mono bg-slate-100 px-1.5 py-0.5 rounded inline-block mb-1">${part.article}</div>` : '';
         let dateStr = '';
-        if (part.expectedDate) { const d = new Date(part.expectedDate); dateStr = ` к ${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')}`; }
+        if (part.expectedDate) {
+            const d = new Date(part.expectedDate);
+            dateStr = ` к ${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')}`;
+        }
         const expectedHtml = part.expectedQty > 0 ? `<div class="text-sm text-green-600 mt-1 font-bold flex items-center"><i class="fa-solid fa-truck-fast mr-1"></i>+${part.expectedQty}${dateStr}</div>` : '';
         grid.innerHTML += `
             <a href="part-details.html?id=${part.id}" class="part-card">
@@ -460,6 +409,7 @@ function renderPartsGrid() {
                 <div class="p-2 flex-1 flex flex-col">
                     <div class="text-sm font-bold leading-tight mb-1">${part.name}</div>
                     ${articleHtml}
+                    <div class="text-[10px] text-slate-400 font-mono mt-0.5">Ячейка: ${part.cell || '—'}</div>
                     ${expectedHtml}
                     <div class="part-stats mt-auto pt-2">
                         <div><div class="text-[9px] text-slate-500 uppercase font-bold">Склад</div><div class="text-base font-bold ${stockClass}">${part.stock}</div></div>
@@ -473,10 +423,10 @@ function renderPartsGrid() {
 function switchPartsTab(tabId) {
     document.getElementById('parts-tab-content-grid').classList.add('hidden');
     document.getElementById('parts-tab-content-info').classList.add('hidden');
-    document.getElementById('ptab-btn-grid').className = "pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent";
-    document.getElementById('ptab-btn-info').className = "pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent";
+    document.getElementById('ptab-btn-grid').className = 'pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent';
+    document.getElementById('ptab-btn-info').className = 'pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent';
     document.getElementById(`parts-tab-content-${tabId}`).classList.remove('hidden');
-    document.getElementById(`ptab-btn-${tabId}`).className = "pb-2 text-lg font-medium text-blue-600 border-b-2 border-blue-600";
+    document.getElementById(`ptab-btn-${tabId}`).className = 'pb-2 text-lg font-medium text-blue-600 border-b-2 border-blue-600';
     if (tabId === 'info') {
         renderSpecsView();
         renderNotesView();
@@ -557,7 +507,7 @@ function saveSpecsAndNotes() {
 
 function initPartDetailsPage() {
     const urlParams = new URLSearchParams(window.location.search);
-    const id = parseInt(urlParams.get('id'));
+    const id = parseInt(urlParams.get('id'), 10);
     const part = parts.find(x => x.id === id) || parts[0];
     populatePartData(part);
 }
@@ -571,6 +521,19 @@ function populatePartData(part) {
     document.getElementById('detail-note-view').innerText = part.note || 'Нет заметок';
     document.getElementById('detail-stock-view').innerText = part.stock;
     document.getElementById('detail-required').innerText = part.required;
+
+    let cellView = document.getElementById('detail-cell-view');
+    if (!cellView) {
+        const parent = document.getElementById('detail-stock-view').closest('.divide-y');
+        if (parent) {
+            const newRow = document.createElement('div');
+            newRow.className = 'p-3 flex justify-between items-center';
+            newRow.innerHTML = `<span class="text-slate-500 font-medium">Ячейка</span><span id="detail-cell-view" class="text-base font-mono font-bold text-blue-700">—</span>`;
+            parent.appendChild(newRow);
+        }
+    }
+    document.getElementById('detail-cell-view').innerText = part.cell || '—';
+
     const expDiv = document.getElementById('detail-expected-view');
     if (part.expectedQty > 0) {
         const dateStr = part.expectedDate ? `<span class="text-[11px] text-slate-500 mt-0.5">${new Date(part.expectedDate).toLocaleDateString('ru-RU')}</span>` : '';
@@ -578,6 +541,7 @@ function populatePartData(part) {
     } else {
         expDiv.innerHTML = `<span class="text-base font-bold text-slate-400">Нет</span>`;
     }
+
     const extraView = document.getElementById('detail-extra-fields-view');
     const wrapperDish = document.getElementById('wrapper-dishwasher-view');
     const wrapperDim = document.getElementById('wrapper-dimensions-view');
@@ -619,6 +583,8 @@ function toggleEditMode(edit) {
         document.getElementById('edit-expected-date').value = part.expectedDate || '';
         document.getElementById('detail-dishwasher-edit').value = part.dishwasherSafe || '';
         document.getElementById('detail-dimensions-edit').value = part.dimensions || '';
+        const cellEdit = document.getElementById('detail-cell-edit');
+        if (cellEdit) cellEdit.value = part.cell || '';
     }
 }
 
@@ -629,11 +595,13 @@ function savePartDetails() {
     part.name = document.getElementById('detail-name-edit').value.trim();
     part.desc = document.getElementById('detail-desc-edit').value.trim();
     part.note = document.getElementById('detail-note-edit').value.trim();
-    part.stock = parseInt(document.getElementById('detail-stock-edit').value) || 0;
-    part.expectedQty = parseInt(document.getElementById('edit-expected-qty').value) || 0;
+    part.stock = parseInt(document.getElementById('detail-stock-edit').value, 10) || 0;
+    part.expectedQty = parseInt(document.getElementById('edit-expected-qty').value, 10) || 0;
     part.expectedDate = document.getElementById('edit-expected-date').value;
     part.dishwasherSafe = document.getElementById('detail-dishwasher-edit').value;
     part.dimensions = document.getElementById('detail-dimensions-edit').value.trim();
+    const cellField = document.getElementById('detail-cell-edit');
+    if (cellField) part.cell = cellField.value.trim();
     populatePartData(part);
     toggleEditMode(false);
 }
@@ -643,7 +611,7 @@ function renderHistory(history) {
     tbody.innerHTML = '';
     if (history && history.length > 0) {
         history.forEach(h => {
-            tbody.innerHTML += `<tr><td class="py-2 px-3 font-medium"><span class="order-link" onclick="alert('Переход к заказу ${h.order}')">${h.order}</span></td><td class="py-2 px-3 text-slate-600">${h.date}</td><td class="py-2 px-3 text-slate-500">${h.user}</td></tr>`;
+            tbody.innerHTML += `<tr><td class="py-2 px-3 font-medium"><span class="text-blue-600 cursor-pointer" onclick="alert('Переход к заказу ${h.order}')">${h.order}</span></td><td class="py-2 px-3 text-slate-600">${h.date}</td><td class="py-2 px-3 text-slate-500">${h.user}</td></tr>`;
         });
     } else {
         tbody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-slate-400">Нет записей</td></tr>`;
@@ -657,7 +625,7 @@ function renderWaitlist(waitlist) {
     if (waitlist && waitlist.length > 0) {
         noWait.classList.add('hidden');
         waitlist.forEach(w => {
-            tbody.innerHTML += `<tr><td class="py-2 px-3 font-medium"><span class="order-link" onclick="alert('Переход к заказу ${w.order}')">${w.order}</span></td><td class="py-2 px-3 text-slate-600">${w.date}</td><td class="py-2 px-3 text-slate-500">${w.user}</td></tr>`;
+            tbody.innerHTML += `<tr><td class="py-2 px-3 font-medium"><span class="text-blue-600 cursor-pointer" onclick="alert('Переход к заказу ${w.order}')">${w.order}</span></td><td class="py-2 px-3 text-slate-600">${w.date}</td><td class="py-2 px-3 text-slate-500">${w.user}</td></tr>`;
         });
     } else {
         noWait.classList.remove('hidden');
@@ -667,35 +635,38 @@ function renderWaitlist(waitlist) {
 function switchDetailTab(tab) {
     document.getElementById('dtab-content-history').classList.add('hidden');
     document.getElementById('dtab-content-waitlist').classList.add('hidden');
-    document.getElementById('dtab-btn-history').className = "pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent";
-    document.getElementById('dtab-btn-waitlist').className = "pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent";
+    document.getElementById('dtab-btn-history').className = 'pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent';
+    document.getElementById('dtab-btn-waitlist').className = 'pb-2 text-lg font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent';
     document.getElementById(`dtab-content-${tab}`).classList.remove('hidden');
-    document.getElementById(`dtab-btn-${tab}`).className = "pb-2 text-lg font-medium text-blue-600 border-b-2 border-blue-600";
+    document.getElementById(`dtab-btn-${tab}`).className = 'pb-2 text-lg font-medium text-blue-600 border-b-2 border-blue-600';
 }
 
 // ==========================================
-// РЕМОНТ (order.html) - ПОЛНАЯ ЛОГИКА ИЗ SPA
+// РЕМОНТ (order.html)
 // ==========================================
 function initOrderPage() {
     const urlParams = new URLSearchParams(window.location.search);
     const orderId = urlParams.get('id');
     activeOrder = orders.find(o => o.id === orderId) || orders[0];
-    
+    activeOrder.diagnosis = activeOrder.diagnosis || { symptom: '', defect: '', text: '', neededParts: [], usedParts: [] };
+    activeOrder.diagnosis.neededParts = activeOrder.diagnosis.neededParts || [];
+    activeOrder.diagnosis.usedParts = activeOrder.diagnosis.usedParts || [];
+
     document.getElementById('det-order-number').innerText = activeOrder.id;
     document.getElementById('det-device-info').innerText = `RageX ${activeOrder.device} • S/N: ${activeOrder.sn}`;
     document.getElementById('det-date').innerText = activeOrder.dateIn;
     document.getElementById('det-deadline').innerText = activeOrder.deadline;
-    
+
     const remBadge = document.getElementById('det-remaining');
     if (activeOrder.deadline === 'Без срока') {
-        remBadge.innerText = `-`;
-        remBadge.className = "font-bold text-slate-500 bg-slate-200 px-2 py-0.5 rounded";
+        remBadge.innerText = '-';
+        remBadge.className = 'font-bold text-slate-500 bg-slate-200 px-2 py-0.5 rounded';
     } else {
-        const parts = activeOrder.deadline.split('.');
-        const dl = new Date(parts[2], parts[1] - 1, parts[0]);
+        const p = activeOrder.deadline.split('.');
+        const dl = new Date(p[2], p[1] - 1, p[0]);
         const diff = Math.ceil((dl - TODAY) / (1000 * 60 * 60 * 24));
         remBadge.innerText = `${diff} дней`;
-        remBadge.className = diff <= 3 ? "font-bold text-white bg-red-500 px-2 py-0.5 rounded" : "font-bold text-white bg-green-500 px-2 py-0.5 rounded";
+        remBadge.className = diff <= 3 ? 'font-bold text-white bg-red-500 px-2 py-0.5 rounded' : 'font-bold text-white bg-green-500 px-2 py-0.5 rounded';
     }
 
     renderStepper();
@@ -709,7 +680,7 @@ function renderStepper() {
     if (!container) return;
     container.innerHTML = '';
     const steps = ['Ожидание', 'Диагностика', 'Ремонт', 'Тест', 'Сборка', 'Завершено'];
-    
+
     const statusBadge = document.getElementById('header-status');
     statusBadge.innerText = statusMap[activeOrder.currentStep];
     let bClass = 'st-wait';
@@ -723,7 +694,7 @@ function renderStepper() {
         let cls = 'pending';
         if (index < activeOrder.currentStep) cls = 'completed';
         if (index === activeOrder.currentStep) cls = 'active';
-        
+
         const markerContent = index < activeOrder.currentStep ? '<i class="fa-solid fa-check"></i>' : '';
         const isClickable = index <= activeOrder.currentStep;
         const clickAttr = isClickable ? `onclick="showStepDetails(${index})"` : '';
@@ -757,114 +728,192 @@ function showStepDetails(index) {
 }
 
 function closeStepModal() {
-    document.getElementById('modal-step-info').classList.add('hidden');
-    document.getElementById('modal-step-info').classList.remove('flex');
+    const modal = document.getElementById('modal-step-info');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
 }
 
 function switchMainTab(tabId) {
     document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
     document.getElementById(`content-${tabId}`).classList.remove('hidden');
-    document.querySelectorAll('.tab-btn').forEach(btn => { btn.className = "tab-btn px-5 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap"; });
-    document.getElementById(`tab-btn-${tabId}`).className = "tab-btn px-5 py-3 text-sm font-bold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap";
-    if(tabId === 'work') renderWorkArea();
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.className = 'tab-btn px-5 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+    });
+    document.getElementById(`tab-btn-${tabId}`).className = 'tab-btn px-5 py-3 text-sm font-bold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap';
+    if (tabId === 'work') renderWorkArea();
 }
 
 function renderWorkArea() {
     const container = document.getElementById('work-area');
     if (!container) return;
     const step = activeOrder.currentStep;
+    const user = getCurrentUser();
 
-if (step === 0) {
+    if (step === 0) {
         container.innerHTML = `
             <div class="text-center py-10">
                 <i class="fa-solid fa-box text-6xl text-slate-300 mb-4"></i>
                 <h3 class="text-xl font-bold text-slate-800 mb-2">Устройство ожидает</h3>
-                <button type="button" onclick="takeToDiagnostics()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold shadow-md transition">Взять в диагностику</button>
+                <button onclick="takeToDiagnostics()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold shadow-md transition">Взять в диагностику</button>
             </div>
         `;
+        return;
     }
-else if (step === 1) {
-        const modelParts = parts.filter(p => p.applianceId === activeOrder.device);
-        let cardsHtml = '';
 
-        modelParts.forEach(part => {
-            const isSelected = activeOrder.diagnosis.parts.some(p => p.id === part.id);
-            const inStock = part.stock > 0;
-            const stockBadge = inStock
-                ? `<span class="text-xs text-green-700 font-bold bg-green-50 border border-green-200 px-2 py-0.5 rounded">На складе: ${part.stock} шт.</span>`
-                : `<span class="text-xs text-red-700 font-bold bg-red-50 border border-red-200 px-2 py-0.5 rounded">Нет на складе</span>`;
-            const articleTag = part.article
-                ? `<span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">${part.article}</span>`
-                : '';
+    if (step === 1) {
+        const model = modelsDB.find(m => m.sku === activeOrder.device);
+        const allParts = model ? model.parts : [];
+        const needed = activeOrder.diagnosis.neededParts || [];
+        const desk = user ? getDeskParts(user.id) : [];
 
-            cardsHtml += `
-                <label class="flex items-center gap-3.5 p-3 border rounded-xl cursor-pointer transition ${isSelected ? 'bg-blue-50/70 border-blue-400 shadow-xs' : 'bg-white border-slate-200 hover:bg-slate-50'}">
-                    <input type="checkbox" class="w-5 h-5 text-blue-600 rounded shrink-0" ${isSelected ? 'checked' : ''} onchange="toggleModelPart(${part.id})">
-                    <div class="w-14 h-14 bg-white rounded-lg border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
-                        <img src="${part.img}" alt="${part.name}" class="max-w-full max-h-full object-contain">
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-slate-800 leading-snug truncate" title="${part.name}">${part.name}</div>
-                        <div class="flex flex-wrap items-center gap-2 mt-1">
-                            ${articleTag}
-                            ${stockBadge}
-                        </div>
-                    </div>
-                </label>
-            `;
-        });
+        let neededRows = '';
+        if (needed.length === 0) {
+            neededRows = `<tr><td colspan="4" class="text-center text-slate-400 py-6 italic">Детали пока не выбраны</td></tr>`;
+        } else {
+            needed.forEach(p => {
+                const onDesk = desk.some(d => d.article === p.article);
+                const cell = onDesk
+                    ? `<span class="text-emerald-600 font-bold">На вашем столе</span>`
+                    : `<span class="text-slate-700 font-mono">${p.cell || '—'}</span>`;
+                neededRows += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-mono text-xs text-slate-600">${p.article}</td>
+                        <td class="p-3 font-medium">${p.name}</td>
+                        <td class="p-3">${cell}</td>
+                        <td class="p-3 text-right">
+                            <button type="button" onclick="removeNeededPart(${p.id})" class="text-red-500 hover:text-red-700 text-xs" title="Убрать"><i class="fa-solid fa-xmark"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        const datalistOptions = allParts
+            .filter(p => !needed.some(n => n.id === p.id))
+            .map(p => `<option value="${p.article} — ${p.name}">`).join('');
 
         container.innerHTML = `
-            <div class="mb-4">
-                <h3 class="text-xl font-bold text-slate-800">Проведение диагностики</h3>
-                <p class="text-sm text-slate-500 mt-0.5">Выберите запчасти из спецификации модели <span class="font-mono font-bold text-slate-700">${activeOrder.device}</span> для замены.</p>
-            </div>
+            <h3 class="text-xl font-bold text-slate-800 mb-4">Результат диагностики</h3>
             <div class="space-y-5">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="model-parts-checklist">${cardsHtml}</div>
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <label class="block text-sm font-bold text-slate-700 mb-2">
+                        <i class="fa-solid fa-list-check mr-2 text-blue-600"></i>Нужные детали для ремонта
+                    </label>
+                    <div class="flex gap-2 mb-3">
+                        <input list="model-parts-list" id="needed-part-input"
+                            placeholder="Начните вводить артикул или название детали..."
+                            class="flex-1 border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:border-blue-500 bg-white">
+                        <datalist id="model-parts-list">${datalistOptions}</datalist>
+                        <button type="button" onclick="addNeededPartFromInput()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition shrink-0">
+                            <i class="fa-solid fa-plus mr-1"></i> Добавить
+                        </button>
+                    </div>
+                    <table class="w-full text-sm bg-white rounded-lg border border-slate-200 overflow-hidden">
+                        <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                            <tr>
+                                <th class="p-2 text-left w-24">Артикул</th>
+                                <th class="p-2 text-left">Наименование</th>
+                                <th class="p-2 text-left w-32">Ячейка</th>
+                                <th class="p-2 w-10"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">${neededRows}</tbody>
+                    </table>
+                    <p class="text-xs text-slate-500 mt-2">
+                        <i class="fa-solid fa-info-circle mr-1"></i>
+                        Возьмите детали с указанных ячеек и нажмите «Я взял детали, приступить к ремонту». Если деталь уже на вашем столе — программа это подскажет.
+                    </p>
+                </div>
+
                 <div>
                     <label class="block text-sm font-bold text-slate-700 mb-1">Заключение инженера</label>
-                    <textarea id="defect-text" class="w-full border border-slate-300 rounded-lg p-3 text-sm h-24 outline-none focus:border-blue-500" placeholder="Опишите выявленные проблемы и результаты проверки...">${activeOrder.diagnosis.text || ''}</textarea>
+                    <textarea id="defect-text" class="w-full border border-slate-300 rounded-lg p-3 text-sm h-24 outline-none focus:border-blue-500" placeholder="Опишите выявленные проблемы...">${activeOrder.diagnosis.text || ''}</textarea>
                 </div>
-                <div id="parts-status-alert" class="hidden"></div>
-                <div class="pt-4 border-t flex justify-end space-x-3" id="diag-actions"></div>
+
+                <div class="pt-4 border-t flex justify-end">
+                    <button type="button" onclick="confirmPartsTaken()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-bold text-sm shadow-sm transition">
+                        <i class="fa-solid fa-hand-holding mr-2"></i> Я взял детали, приступить к ремонту
+                    </button>
+                </div>
             </div>
         `;
-        updateDiagStatus();
+        return;
     }
-    else if (step === 2) {
-        let partsHtml = '';
-        activeOrder.diagnosis.parts.forEach(part => {
-            partsHtml += `
-                <div class="bg-blue-50 border border-blue-200 p-4 rounded-lg mb-3 flex items-center space-x-5">
-                    <div class="w-32 h-32 bg-white rounded-lg border border-blue-200 flex items-center justify-center p-2 shrink-0">
-                        <img src="${part.img}" class="max-w-full max-h-full object-contain">
-                    </div>
-                    <div>
-                        <div class="text-sm text-blue-900 font-bold mb-1">Требуется замена:</div>
-                        <div class="text-lg font-bold text-slate-800">${part.name}</div>
-                    </div>
-                </div>
-            `;
-        });
+
+    if (step === 2) {
+        const needed = activeOrder.diagnosis.neededParts || [];
+        const used = activeOrder.diagnosis.usedParts || [];
+        const desk = user ? getDeskParts(user.id) : [];
+
+        let rowsHtml = '';
+        if (needed.length === 0) {
+            rowsHtml = `<tr><td colspan="4" class="text-center text-slate-400 py-6 italic">Детали не выбирались — ремонт без замены ЗЧ</td></tr>`;
+        } else {
+            needed.forEach(p => {
+                const isUsed = used.some(u => u.id === p.id);
+                const onDesk = desk.some(d => d.article === p.article);
+                const cellInfo = onDesk
+                    ? `<span class="text-emerald-600 font-bold text-xs">На вашем столе</span>`
+                    : `<span class="text-slate-500 font-mono text-xs">Ячейка ${p.cell || '—'}</span>`;
+                rowsHtml += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-mono text-xs">${p.article}</td>
+                        <td class="p-3 font-medium">${p.name}</td>
+                        <td class="p-3">${cellInfo}</td>
+                        <td class="p-3 text-center">
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="w-5 h-5 text-blue-600 rounded" ${isUsed ? 'checked' : ''} onchange="togglePartUsed(${p.id}, this.checked)">
+                                <span class="ml-2 text-xs">${isUsed ? 'Использована' : 'Не пригодилась'}</span>
+                            </label>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
         container.innerHTML = `
             <h3 class="text-xl font-bold text-slate-800 mb-4">Выполнение ремонта</h3>
-            <div class="mb-6">${partsHtml}</div>
-            <div class="flex justify-end"><button onclick="finishRepair()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold shadow-md">Ремонт выполнен</button></div>
+            <p class="text-sm text-slate-500 mb-4">Отметьте, какие детали вы <b>действительно использовали</b>. Если деталь не пригодилась — снимите галочку и выберите действие.</p>
+
+            <div class="bg-white border border-slate-200 rounded-lg overflow-hidden mb-6">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+                        <tr>
+                            <th class="p-2 text-left w-24">Артикул</th>
+                            <th class="p-2 text-left">Наименование</th>
+                            <th class="p-2 text-left w-32">Ячейка</th>
+                            <th class="p-2 text-center w-40">Статус</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">${rowsHtml}</tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-end">
+                <button type="button" onclick="finishRepair()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold shadow-md transition">
+                    <i class="fa-solid fa-wrench mr-2"></i> Ремонт выполнен
+                </button>
+            </div>
         `;
+        return;
     }
-    else if (step === 3) {
+
+    if (step === 3) {
         container.innerHTML = `
             <h3 class="text-xl font-bold text-slate-800 mb-4">Тестирование</h3>
             <div class="flex space-x-4 mt-8">
-                <button onclick="testFailed()" class="flex-1 bg-red-100 text-red-800 border border-red-300 py-4 rounded-lg font-bold">Проблема осталась</button>
-                <button onclick="testPassed()" class="flex-1 bg-green-600 text-white py-4 rounded-lg font-bold shadow-md">Все работает</button>
+                <button type="button" onclick="testFailed()" class="flex-1 bg-red-100 text-red-800 border border-red-300 py-4 rounded-lg font-bold">Проблема осталась</button>
+                <button type="button" onclick="testPassed()" class="flex-1 bg-green-600 text-white py-4 rounded-lg font-bold shadow-md">Все работает</button>
             </div>
         `;
+        return;
     }
-    else if (step === 4) {
+
+    if (step === 4) {
         const kitItems = modelKit[activeOrder.device] || [];
         let checkboxes = '';
-        kitItems.forEach((item) => {
+        kitItems.forEach(item => {
             checkboxes += `<label class="flex items-center p-3 border rounded-lg bg-white cursor-pointer hover:bg-slate-50 mb-2"><input type="checkbox" checked class="w-5 h-5 text-green-600 rounded kit-checkbox" onchange="checkKitStatus()"><span class="ml-3 text-base text-slate-700">${item}</span></label>`;
         });
         container.innerHTML = `
@@ -873,54 +922,36 @@ else if (step === 1) {
             <div id="missing-part-alert" class="hidden bg-yellow-50 border border-yellow-200 p-4 rounded-lg mb-6">
                 <div class="text-yellow-800 font-bold mb-2"><i class="fa-solid fa-triangle-exclamation mr-2"></i> В комплекте не хватает деталей!</div>
                 <div class="flex space-x-3">
-                    <button onclick="requestMissingPart()" class="bg-white border border-yellow-300 text-yellow-800 px-4 py-2 rounded text-sm font-bold hover:bg-yellow-100 transition">Запросить со склада</button>
-                    <button onclick="sendAsIs()" id="btn-send-as-is" class="bg-yellow-500 text-white px-4 py-2 rounded text-sm font-bold hover:bg-yellow-600 transition">Отправить как есть</button>
+                    <button type="button" onclick="requestMissingPart()" class="bg-white border border-yellow-300 text-yellow-800 px-4 py-2 rounded text-sm font-bold hover:bg-yellow-100 transition">Запросить со склада</button>
+                    <button type="button" onclick="sendAsIs()" id="btn-send-as-is" class="bg-yellow-500 text-white px-4 py-2 rounded text-sm font-bold hover:bg-yellow-600 transition">Отправить как есть</button>
                 </div>
             </div>
-            <div class="flex justify-end mt-6"><button id="btn-finish-repair" onclick="completeRepair()" class="bg-slate-800 text-white px-8 py-3 rounded-lg font-bold shadow-md">Завершить ремонт</button></div>
+            <div class="flex justify-end mt-6"><button type="button" id="btn-finish-repair" onclick="completeRepair()" class="bg-slate-800 text-white px-8 py-3 rounded-lg font-bold shadow-md">Завершить ремонт</button></div>
         `;
         const btnAsIs = document.getElementById('btn-send-as-is');
         if (activeOrder.type === 'b2b') {
             btnAsIs.innerText = 'Отправить на уценку';
-            btnAsIs.className = "bg-purple-600 text-white px-4 py-2 rounded text-sm font-bold hover:bg-purple-700 transition";
+            btnAsIs.className = 'bg-purple-600 text-white px-4 py-2 rounded text-sm font-bold hover:bg-purple-700 transition';
         } else {
             btnAsIs.innerText = 'Согласовать с клиентом (как есть)';
         }
+        return;
     }
-    else if (step === 5) {
+
+    if (step === 5) {
         container.innerHTML = `
             <div class="text-center py-10">
                 <h3 class="text-2xl font-bold text-green-600 mb-2">Ремонт завершен!</h3>
                 <p class="text-slate-500 mb-6">Перейдите на вкладку "Выдача" для закрытия заказа.</p>
-                <button onclick="switchMainTab('issue')" class="bg-blue-600 text-white px-6 py-2 rounded-lg">К выдаче</button>
+                <button type="button" onclick="switchMainTab('issue')" class="bg-blue-600 text-white px-6 py-2 rounded-lg">К выдаче</button>
             </div>
         `;
     }
 }
 
-function toggleModelPart(partId) {
-    const part = parts.find(p => p.id === partId);
-    if (!part) return;
-
-    const exists = activeOrder.diagnosis.parts.some(p => p.id === part.id);
-    if (exists) {
-        activeOrder.diagnosis.parts = activeOrder.diagnosis.parts.filter(p => p.id !== part.id);
-    } else {
-        activeOrder.diagnosis.parts.push({
-            id: part.id,
-            name: part.name,
-            article: part.article || '',
-            img: part.img,
-            qty: 1,
-            inStock: part.stock > 0
-        });
-    }
-    renderWorkArea();
-}
-
 function takeToDiagnostics() {
     if (!activeOrder) return;
-    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+    const user = getCurrentUser();
     const authorLabel = user ? `${user.fullName} (ID: ${user.id})` : 'Инженер';
 
     if (user && (!activeOrder.engineer || activeOrder.engineer === 'Не назначен')) {
@@ -939,127 +970,32 @@ function takeToDiagnostics() {
     updateUI();
 }
 
-function updateDiagStatus() {
-    const alertBox = document.getElementById('parts-status-alert');
-    const actionsBox = document.getElementById('diag-actions');
-    if (!alertBox || !actionsBox) return;
-
-    const missingParts = activeOrder.diagnosis.parts.filter(p => !p.inStock);
-
-    if (missingParts.length > 0) {
-        alertBox.classList.remove('hidden');
-        alertBox.innerHTML = `<div class="bg-red-50 border border-red-200 p-3 rounded-lg text-sm text-red-800"><i class="fa-solid fa-times-circle mr-1.5"></i> <b>Внимание!</b> Нет на складе: ${missingParts.map(p => p.name).join(', ')}.</div>`;
-        actionsBox.innerHTML = `
-            <button type="button" onclick="postpone()" class="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg font-bold text-sm transition">Отложить (Ожидание ЗЧ)</button>
-            <button type="button" onclick="cancelDueToDeadline()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-bold text-sm transition">Сорвать срок / Связаться</button>
-        `;
-    } else {
-        alertBox.classList.add('hidden');
-        const btnLabel = activeOrder.diagnosis.parts.length > 0
-            ? 'Подтвердить и перейти к ремонту'
-            : 'Завершить диагностику без замены ЗЧ';
-        actionsBox.innerHTML = `<button type="button" onclick="confirmDiagnosis()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg font-bold text-sm shadow-sm transition">${btnLabel}</button>`;
-    }
-}
-
-function confirmDiagnosis() {
-    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-    const authorName = user ? `${user.fullName} (ID: ${user.id})` : 'Инженер';
-    const textEl = document.getElementById('defect-text');
-    activeOrder.diagnosis.text = textEl ? textEl.value.trim() : '';
-
-    const partNames = activeOrder.diagnosis.parts.map(p => p.name).join(', ');
-    activeOrder.diagnosis.symptom = activeOrder.diagnosis.parts.map(p => p.article).filter(Boolean).join(', ') || 'По спецификации';
-    activeOrder.diagnosis.defect = partNames || 'Без замены ЗЧ';
-
-    activeOrder.stepLogs[1] = {
-        time: new Date().toLocaleString('ru-RU'),
-        user: authorName,
-        desc: `Выбранные ЗЧ: ${partNames || 'нет'}. Заключение: ${activeOrder.diagnosis.text || '—'}`
-    };
-    activeOrder.currentStep = 2;
-    addLog(partNames ? `Диагностика завершена. Выбраны ЗЧ: ${partNames}.` : 'Диагностика завершена (замена ЗЧ не требуется).');
-    updateUI();
-}
-
-function postpone() {
-    const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-    const authorName = user ? `${user.fullName} (ID: ${user.id})` : 'Инженер';
-    const textEl = document.getElementById('defect-text');
-    if (textEl) activeOrder.diagnosis.text = textEl.value.trim();
-
-    const missingPartsNames = activeOrder.diagnosis.parts.filter(p => !p.inStock).map(p => p.name).join(', ');
-    activeOrder.stepLogs[1] = {
-        time: new Date().toLocaleString('ru-RU'),
-        user: authorName,
-        desc: `Отложено из-за отсутствия на складе: ${missingPartsNames}.`
-    };
-    activeOrder.currentStep = 1;
-    addLog(`Отложен ремонт. Ожидаются ЗЧ: ${missingPartsNames}.`);
-    updateUI();
-    alert(`Заказ оставлен в ожидании ЗЧ.\nНет на складе: ${missingPartsNames}`);
-}
-
-function updateDiagStatus() {
-    const alertBox = document.getElementById('parts-status-alert');
-    const actionsBox = document.getElementById('diag-actions');
-    const missingParts = activeOrder.diagnosis.parts.filter(p => !p.inStock);
-
-    if (missingParts.length > 0) {
-        alertBox.classList.remove('hidden');
-        alertBox.innerHTML = `<div class="bg-red-50 border border-red-200 p-3 rounded text-sm text-red-800 mb-4"><i class="fa-solid fa-times-circle mr-1"></i> <b>Внимание!</b> Нет на складе: ${missingParts.map(p => p.name).join(', ')}.</div>`;
-        actionsBox.innerHTML = `
-            <button onclick="postpone()" class="bg-orange-500 text-white px-4 py-2 rounded-lg font-bold text-sm">Отложить (Ожидание ЗЧ)</button>
-            <button onclick="cancelDueToDeadline()" class="bg-red-600 text-white px-4 py-2 rounded-lg font-bold text-sm">Сорвать срок / Связаться</button>
-        `;
-    } else if (activeOrder.diagnosis.parts.length > 0) {
-        alertBox.classList.add('hidden');
-        actionsBox.innerHTML = `<button onclick="confirmDiagnosis()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold">Подтвердить и перейти к ремонту</button>`;
-    } else {
-        alertBox.classList.add('hidden');
-        actionsBox.innerHTML = ''; 
-    }
-}
-
-function confirmDiagnosis() {
-    activeOrder.diagnosis.text = document.getElementById('defect-text').value;
-    activeOrder.diagnosis.symptom = activeOrder.diagnosis.parts.map(p => p.symptom).join(', ');
-    activeOrder.diagnosis.defect = activeOrder.diagnosis.parts.map(p => p.name).join(', ');
-    activeOrder.stepLogs[1] = { time: new Date().toLocaleString('ru-RU'), user: 'Инженер', desc: `Дефекты: ${activeOrder.diagnosis.defect}. Заключение: ${activeOrder.diagnosis.text}` };
-    activeOrder.currentStep = 2;
-    addLog(`Диагностика: ${activeOrder.diagnosis.defect}. Списание ЗЧ.`);
-    updateUI();
-}
-
-function postpone() {
-    activeOrder.diagnosis.text = document.getElementById('defect-text') ? document.getElementById('defect-text').value : '';
-    const missingPartsNames = activeOrder.diagnosis.parts.filter(p => !p.inStock).map(p => p.name).join(', ');
-    activeOrder.stepLogs[1] = { time: new Date().toLocaleString('ru-RU'), user: 'Инженер', desc: `Выявлены дефекты: ${activeOrder.diagnosis.parts.map(p => p.name).join(', ')}. Отложен из-за отсутствия: ${missingPartsNames}.` };
-    activeOrder.currentStep = 1; 
-    addLog(`Отложен ремонт. Требуется: ${missingPartsNames}.`);
-    updateUI();
-    alert(`Заказ переведен в "Ожидание ЗЧ".\nНе хватает: ${missingPartsNames}`);
-}
-
-function cancelDueToDeadline() {
-    const reason = prompt("Укажите причину:", "Нет запчастей на складе");
-    if (reason !== null) {
-        addLog(`Информирование клиента. Причина: ${reason}`);
-        alert(`Клиент уведомлен. Возврат средств/обмен.`);
-        activeOrder.currentStep = 5; 
-        updateUI();
-    }
-}
-
 function finishRepair() {
-    activeOrder.stepLogs[2] = { time: new Date().toLocaleString('ru-RU'), user: 'Инженер', desc: `Установлены: ${activeOrder.diagnosis.parts.map(p => p.name).join(', ')}` };
+    const user = getCurrentUser();
+    const authorName = user ? `${user.fullName} (ID: ${user.id})` : 'Инженер';
+    const usedNames = (activeOrder.diagnosis.usedParts || []).map(p => p.name).join(', ') || '—';
+    activeOrder.stepLogs[2] = {
+        time: new Date().toLocaleString('ru-RU'),
+        user: authorName,
+        desc: `Использованы ЗЧ: ${usedNames}`
+    };
     activeOrder.currentStep = 3;
-    addLog('Ремонт выполнен. Переход к тесту.');
+    addLog(`Ремонт выполнен. Использовано: ${usedNames}.`);
     updateUI();
 }
 
-function testPassed() { activeOrder.stepLogs[3] = { time: new Date().toLocaleString('ru-RU'), user: 'Инженер', desc: 'Тест пройден.' }; activeOrder.currentStep = 4; addLog('Тест пройден.'); updateUI(); }
-function testFailed() { activeOrder.currentStep = 1; addLog('Тест не пройден. Возврат на диагностику.'); updateUI(); }
+function testPassed() {
+    activeOrder.stepLogs[3] = { time: new Date().toLocaleString('ru-RU'), user: 'Инженер', desc: 'Тест пройден.' };
+    activeOrder.currentStep = 4;
+    addLog('Тест пройден.');
+    updateUI();
+}
+
+function testFailed() {
+    activeOrder.currentStep = 1;
+    addLog('Тест не пройден. Возврат на диагностику.');
+    updateUI();
+}
 
 function checkKitStatus() {
     const checkboxes = document.querySelectorAll('.kit-checkbox');
@@ -1079,17 +1015,24 @@ function checkKitStatus() {
 
 function requestMissingPart() {
     alert('Запрос отправлен на склад.');
-    document.querySelectorAll('.kit-checkbox').forEach(cb => cb.checked = true);
+    document.querySelectorAll('.kit-checkbox').forEach(cb => { cb.checked = true; });
     checkKitStatus();
     addLog('Запрошена недостающая комплектация.');
 }
 
 function sendAsIs() {
     if (activeOrder.type === 'b2b') {
-        const reason = prompt("Укажите причину уценки:", "Неполная комплектация");
-        if(reason !== null) { addLog(`Оформлена уценка B2B. Причина: ${reason}`); alert('Товар на уценку.'); completeRepair(); }
+        const reason = prompt('Укажите причину уценки:', 'Неполная комплектация');
+        if (reason !== null) {
+            addLog(`Оформлена уценка B2B. Причина: ${reason}`);
+            alert('Товар на уценку.');
+            completeRepair();
+        }
     } else {
-        if(confirm('Клиент согласен забрать в неполной комплектации?')) { addLog('Согласие клиента получено.'); completeRepair(); }
+        if (confirm('Клиент согласен забрать в неполной комплектации?')) {
+            addLog('Согласие клиента получено.');
+            completeRepair();
+        }
     }
 }
 
@@ -1098,34 +1041,37 @@ function completeRepair() {
     activeOrder.currentStep = 5;
     addLog('Ремонт завершен. Готов к выдаче.');
     updateUI();
-    document.getElementById('issue-locked').classList.add('hidden');
-    document.getElementById('issue-unlocked').classList.remove('hidden');
+    const locked = document.getElementById('issue-locked');
+    const unlocked = document.getElementById('issue-unlocked');
+    if (locked) locked.classList.add('hidden');
+    if (unlocked) unlocked.classList.remove('hidden');
     setupIssueTab();
 }
 
 function setupIssueTab() {
     if (activeOrder.type === 'b2b') {
-        document.getElementById('issue-client-block').classList.add('hidden');
-        document.getElementById('issue-b2b-block').classList.remove('hidden');
+        document.getElementById('issue-client-block')?.classList.add('hidden');
+        document.getElementById('issue-b2b-block')?.classList.remove('hidden');
     } else {
-        document.getElementById('issue-client-block').classList.remove('hidden');
-        document.getElementById('issue-b2b-block').classList.add('hidden');
+        document.getElementById('issue-client-block')?.classList.remove('hidden');
+        document.getElementById('issue-b2b-block')?.classList.add('hidden');
     }
 }
 
 function toggleB2BDefects() {
-    const isDiscount = document.querySelector('input[name="b2b_condition"][value="discount"]').checked;
-    document.getElementById('b2b-defects-block').classList.toggle('hidden', !isDiscount);
+    const isDiscount = document.querySelector('input[name="b2b_condition"][value="discount"]')?.checked;
+    document.getElementById('b2b-defects-block')?.classList.toggle('hidden', !isDiscount);
 }
 
 function addLog(text) {
+    if (!activeOrder) return;
     const user = getCurrentUser();
     const authorLabel = user ? `${user.fullName} (ID: ${user.id})` : 'Система';
     activeOrder.history.unshift({
         time: new Date().toLocaleString('ru-RU'),
         userId: user ? user.id : null,
         user: authorLabel,
-        text: text
+        text
     });
 }
 
@@ -1138,7 +1084,7 @@ function updateUI() {
 
 function renderLogs() {
     const list = document.getElementById('logs-list');
-    if (!list) return;
+    if (!list || !activeOrder) return;
     list.innerHTML = '';
     activeOrder.history.forEach(log => {
         list.innerHTML += `
@@ -1154,36 +1100,40 @@ function renderLogs() {
 }
 
 function syncStaticTabs() {
-    if (activeOrder.diagnosis) {
-        document.getElementById('static-symptom').value = activeOrder.diagnosis.symptom || '';
-        document.getElementById('static-defect').value = activeOrder.diagnosis.defect || '';
-        document.getElementById('static-diag-text').value = activeOrder.diagnosis.text || '';
-        
-        const partsTbody = document.getElementById('static-parts-table');
-        partsTbody.innerHTML = '';
-        
-        if (activeOrder.diagnosis.parts && activeOrder.diagnosis.parts.length > 0) {
-            activeOrder.diagnosis.parts.forEach(part => {
-                partsTbody.innerHTML += `
-                    <tr class="hover:bg-slate-50 transition border-b border-slate-100">
-                        <td class="p-4 flex items-center">
-                            <div class="w-32 h-32 bg-white border border-slate-200 rounded-lg flex items-center justify-center mr-4 shrink-0 p-2">
-                                <img src="${part.img}" class="max-w-full max-h-full object-contain">
-                            </div>
-                            <span class="font-bold text-slate-800 text-base">${part.name}</span>
-                        </td>
-                        <td class="p-4 text-center font-bold text-lg">${part.qty || 1} шт.</td>
-                        <td class="p-4">
-                            <span class="text-sm font-bold text-green-700 bg-green-100 px-3 py-1.5 rounded border border-green-200 inline-block">
-                                <i class="fa-solid fa-check mr-1"></i> Списано
-                            </span>
-                        </td>
-                    </tr>
-                `;
-            });
-        } else {
-            partsTbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-slate-400 italic">Запчасти не выбраны</td></tr>`;
-        }
+    if (!activeOrder || !activeOrder.diagnosis) return;
+    const symEl = document.getElementById('static-symptom');
+    const defEl = document.getElementById('static-defect');
+    const txtEl = document.getElementById('static-diag-text');
+    if (symEl) symEl.value = activeOrder.diagnosis.symptom || '';
+    if (defEl) defEl.value = activeOrder.diagnosis.defect || '';
+    if (txtEl) txtEl.value = activeOrder.diagnosis.text || '';
+
+    const partsTbody = document.getElementById('static-parts-table');
+    if (!partsTbody) return;
+    partsTbody.innerHTML = '';
+
+    const list = activeOrder.diagnosis.usedParts?.length ? activeOrder.diagnosis.usedParts : (activeOrder.diagnosis.neededParts || []);
+    if (list.length > 0) {
+        list.forEach(part => {
+            partsTbody.innerHTML += `
+                <tr class="hover:bg-slate-50 transition border-b border-slate-100">
+                    <td class="p-4 flex items-center">
+                        <div class="w-24 h-24 bg-white border border-slate-200 rounded-lg flex items-center justify-center mr-4 shrink-0 p-2">
+                            <img src="${part.img}" class="max-w-full max-h-full object-contain">
+                        </div>
+                        <span class="font-bold text-slate-800 text-base">${part.name}</span>
+                    </td>
+                    <td class="p-4 text-center font-bold text-lg">${part.qty || 1} шт.</td>
+                    <td class="p-4">
+                        <span class="text-sm font-bold text-green-700 bg-green-100 px-3 py-1.5 rounded border border-green-200 inline-block">
+                            <i class="fa-solid fa-check mr-1"></i> Использовано
+                        </span>
+                    </td>
+                </tr>
+            `;
+        });
+    } else {
+        partsTbody.innerHTML = `<tr><td colspan="3" class="p-6 text-center text-slate-400 italic">Запчасти не выбраны</td></tr>`;
     }
 }
 
@@ -1191,7 +1141,7 @@ function renderSidebar() {
     const aside = document.querySelector('aside');
     if (!aside) return;
 
-    aside.className = "w-64 bg-slate-900 text-white flex flex-col shadow-lg z-20 shrink-0";
+    aside.className = 'w-64 bg-slate-900 text-white flex flex-col shadow-lg z-20 shrink-0';
     aside.style.fontFamily = "'Inter', sans-serif";
 
     const path = window.location.pathname.split('/').pop() || 'index.html';
@@ -1205,19 +1155,29 @@ function renderSidebar() {
         </div>
         <nav class="flex-1 py-2 space-y-1 overflow-y-auto">
             <div class="px-6 py-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">Приемка</div>
-            <a href="intake-repair.html" class="sidebar-link ${path === 'intake-repair.html' ? 'active' : ''} pl-8 py-2.5"><i class="fa-solid fa-file-arrow-down w-5 mr-2"></i> Прием в ремонт</a>
-            <a href="intake-b2b.html" class="sidebar-link ${path === 'intake-b2b.html' ? 'active' : ''} pl-8 py-2.5"><i class="fa-solid fa-boxes-packing w-5 mr-2"></i> Возвраты и брак (B2B)</a>
-            
+            <a href="intake-repair.html" class="sidebar-link ${path === 'intake-repair.html' ? 'active' : ''} pl-8 py-2.5">
+                <i class="fa-solid fa-file-arrow-down w-5 mr-2"></i> Прием в ремонт
+            </a>
+            <a href="intake-b2b.html" class="sidebar-link ${path === 'intake-b2b.html' ? 'active' : ''} pl-8 py-2.5">
+                <i class="fa-solid fa-boxes-packing w-5 mr-2"></i> Возвраты и брак (B2B)
+            </a>
+
             <div class="pt-3 pb-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider px-6">Управление</div>
             <a href="queue.html" class="sidebar-link ${path === 'queue.html' ? 'active' : ''} py-2.5"><i class="fa-solid fa-clipboard-list w-5 mr-3"></i> Очередь ремонтов</a>
             <a href="catalog.html" class="sidebar-link ${path === 'catalog.html' || path === 'parts.html' || path === 'part-details.html' ? 'active' : ''} py-2.5"><i class="fa-solid fa-warehouse w-5 mr-3"></i> Склад (ЗЧ)</a>
             <a href="index.html" class="sidebar-link ${path === 'index.html' ? 'active' : ''} py-2.5"><i class="fa-solid fa-chart-pie w-5 mr-3"></i> Аналитика и KPI</a>
+
+            <div class="pt-3 pb-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider px-6">Спецификация</div>
+            <a href="reference.html" class="sidebar-link ${path === 'reference.html' ? 'active' : ''} py-2.5"><i class="fa-solid fa-book w-5 mr-3"></i> Справочник (просмотр)</a>
+            <a href="equipment.html" class="sidebar-link ${path === 'equipment.html' ? 'active' : ''} py-2.5"><i class="fa-solid fa-microchip w-5 mr-3"></i> Оборудование (админка)</a>
         </nav>
 
         <div class="p-3 border-t border-slate-800 shrink-0 space-y-2.5">
             <a href="settings.html" class="sidebar-link ${path === 'settings.html' ? 'active' : ''} py-2 !px-3 rounded-lg"><i class="fa-solid fa-gear w-5 mr-3"></i> Настройки</a>
-
-            <!-- Блок текущего пользователя -->
+            <button type="button" onclick="openDeskModal()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">
+                <span><i class="fa-solid fa-toolbox mr-2 text-blue-400"></i>Мой стол</span>
+                <span id="desk-counter" class="bg-blue-600 text-white px-2 py-0.5 rounded-full text-[10px]">0</span>
+            </button>
             <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                     <div class="text-xs font-bold text-white truncate" title="${userName}">${userName}</div>
@@ -1231,10 +1191,17 @@ function renderSidebar() {
             </div>
         </div>
     `;
+
+    const deskBtn = document.getElementById('desk-counter');
+    if (deskBtn && user) {
+        const deskParts = getDeskParts(user.id);
+        const total = deskParts.reduce((sum, p) => sum + (p.qty || 1), 0);
+        deskBtn.textContent = total;
+    }
 }
 
 // ==========================================
-// УПРАВЛЕНИЕ СОТРУДНИКАМИ (settings.html)
+// СОТРУДНИКИ (settings.html)
 // ==========================================
 function renderUsersTable() {
     const tbody = document.getElementById('users-table-body');
@@ -1242,11 +1209,14 @@ function renderUsersTable() {
 
     const users = getUsersDB();
     const currentUser = getCurrentUser();
+    const locations = getLocationsDB();
     tbody.innerHTML = '';
 
     users.forEach(u => {
         const isBlocked = u.status === 'blocked';
         const isSelf = currentUser && currentUser.id === u.id;
+        const loc = locations.find(l => l.code === u.locationCode);
+        const tooltip = loc ? `${loc.code} — ${loc.name}, ${loc.city}` : 'Не указана';
 
         const statusBadge = isBlocked
             ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">Заблокирован</span>`
@@ -1257,28 +1227,21 @@ function renderUsersTable() {
 
         tbody.innerHTML += `
             <tr class="hover:bg-slate-50 transition ${isBlocked ? 'opacity-65' : ''}">
-                <td class="p-3 font-mono text-xs text-slate-500">#${u.id}</td>
-                <td class="p-3 font-bold text-slate-800 text-sm">
-                    ${u.fullName}
-                    ${isSelf ? '<span class="ml-1.5 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Вы</span>' : ''}
-                </td>
-                <td class="p-3 font-mono text-xs text-slate-600">${u.login}</td>
+                <td class="p-3 font-bold text-slate-800 text-sm">${u.fullName}${isSelf ? '<span class="ml-1.5 text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">Вы</span>' : ''}<br><span class="font-mono text-xs text-slate-400 font-normal">${u.login}</span></td>
+                <td class="p-3"><select onchange="changeUserRole(${u.id}, this.value)" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium bg-white outline-none focus:border-blue-500">${roleOptions}</select></td>
                 <td class="p-3">
-                    <select onchange="changeUserRole(${u.id}, this.value)"
-                        class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-medium bg-white outline-none focus:border-blue-500">
-                        ${roleOptions}
+                    <select onchange="changeUserLocation(${u.id}, this.value)"
+                        class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono font-bold text-blue-700 cursor-help bg-white"
+                        title="${tooltip}">
+                        ${locations.filter(l => l.status === 'Активна' || l.code === u.locationCode).map(l =>
+                            `<option value="${l.code}" ${u.locationCode === l.code ? 'selected' : ''}>${l.code}</option>`
+                        ).join('')}
                     </select>
                 </td>
                 <td class="p-3">${statusBadge}</td>
                 <td class="p-3 text-right space-x-2 whitespace-nowrap">
-                    <button type="button" onclick="resetUserPassword(${u.id})"
-                        class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition">
-                        <i class="fa-solid fa-key mr-1 text-slate-400"></i> Пароль
-                    </button>
-                    <button type="button" onclick="toggleUserStatus(${u.id})" ${isSelf ? 'disabled' : ''}
-                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${isSelf ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : (isBlocked ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200')}">
-                        ${isBlocked ? 'Разблокировать' : 'Заблокировать'}
-                    </button>
+                    <button type="button" onclick="resetUserPassword(${u.id})" class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition"><i class="fa-solid fa-key mr-1 text-slate-400"></i> Пароль</button>
+                    <button type="button" onclick="toggleUserStatus(${u.id})" ${isSelf ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${isSelf ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' : (isBlocked ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200')}">${isBlocked ? 'Разблокировать' : 'Заблокировать'}</button>
                 </td>
             </tr>
         `;
@@ -1286,14 +1249,23 @@ function renderUsersTable() {
 }
 
 function openAddUserModal() {
-    document.getElementById('modal-add-user').classList.remove('hidden');
-    document.getElementById('modal-add-user').classList.add('flex');
-}
-
-function closeAddUserModal() {
-    document.getElementById('modal-add-user').classList.add('hidden');
-    document.getElementById('modal-add-user').classList.remove('flex');
-    document.getElementById('form-add-user').reset();
+    const form = document.getElementById('form-add-user');
+    if (form) form.reset();
+    const select = document.getElementById('new-user-location');
+    if (select) {
+        select.innerHTML = '';
+        const activeLocs = getLocationsDB().filter(l => l.status === 'Активна');
+        if (activeLocs.length === 0) {
+            select.innerHTML = '<option value="">Нет активных локаций</option>';
+        } else {
+            activeLocs.forEach(l => {
+                select.innerHTML += `<option value="${l.code}">${l.code} — ${l.name} (${l.city})</option>`;
+            });
+        }
+    }
+    const modal = document.getElementById('modal-add-user');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
 }
 
 function handleAddUser(e) {
@@ -1302,11 +1274,15 @@ function handleAddUser(e) {
     const login = document.getElementById('new-user-login').value.trim().toLowerCase();
     const password = document.getElementById('new-user-password').value;
     const role = document.getElementById('new-user-role').value;
+    const locationCode = document.getElementById('new-user-location').value;
+
+    if (!fullName || !login || !password || !locationCode) {
+        return alert('Заполните все обязательные поля (ФИО, Логин, Пароль, Локация).');
+    }
 
     const users = getUsersDB();
     if (users.some(u => u.login.toLowerCase() === login)) {
-        alert('Пользователь с таким логином уже существует!');
-        return;
+        return alert('Пользователь с таким логином уже существует!');
     }
 
     const nextId = users.length > 0 ? Math.max(...users.map(u => u.id)) + 1 : 1;
@@ -1316,12 +1292,21 @@ function handleAddUser(e) {
         login,
         passwordHash: 'hash_' + password,
         role,
+        locationCode,
         status: 'active'
     });
 
     saveUsersDB(users);
     closeAddUserModal();
     renderUsersTable();
+}
+
+function closeAddUserModal() {
+    const modal = document.getElementById('modal-add-user');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    const form = document.getElementById('form-add-user');
+    if (form) form.reset();
 }
 
 function changeUserRole(userId, newRole) {
@@ -1331,6 +1316,16 @@ function changeUserRole(userId, newRole) {
     user.role = newRole;
     saveUsersDB(users);
     renderSidebar();
+}
+
+function changeUserLocation(userId, newCode) {
+    const users = getUsersDB();
+    const user = users.find(u => u.id === userId);
+    if (!user) return;
+    user.locationCode = newCode;
+    saveUsersDB(users);
+    renderSidebar();
+    renderUsersTable();
 }
 
 function resetUserPassword(userId) {
@@ -1356,9 +1351,1072 @@ function toggleUserStatus(userId) {
     renderUsersTable();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    if (document.getElementById('users-table-body')) renderUsersTable();
-});
+// ==========================================
+// ЛОКАЦИИ
+// ==========================================
+function renderLocationsTable() {
+    const tbody = document.getElementById('locations-table-body');
+    if (!tbody) return;
+    const typeMap = { SC: 'СЦ', PPV: 'ППВ / ПВЗ', ASC: 'АСЦ (Партнер)' };
+    const locations = getLocationsDB();
 
-// Запускаем отрисовку сразу
-renderSidebar();
+    tbody.innerHTML = '';
+    locations.forEach(l => {
+        const statusColor = l.status === 'Активна' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700';
+        const typeLabel = typeMap[l.type] || l.type;
+        tbody.innerHTML += `
+            <tr class="hover:bg-slate-50 cursor-pointer" onclick="openEditLocationModal('${l.code}')">
+                <td class="p-3 font-mono font-bold">${l.code}</td>
+                <td class="p-3 font-medium">${l.name}</td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${typeLabel}</span></td>
+                <td class="p-3 text-xs text-slate-500">${l.address}</td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold ${statusColor}">${l.status}</span></td>
+                <td class="p-3 text-right">
+                    <button type="button" onclick="event.stopPropagation(); openEditLocationModal('${l.code}')" class="text-blue-600 hover:text-blue-800 text-xs font-bold">
+                        <i class="fa-solid fa-pen mr-1"></i> Ред.
+                    </button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+function openAddLocationModal() {
+    document.getElementById('new-loc-name').value = '';
+    document.getElementById('new-loc-city').value = '';
+    document.getElementById('new-loc-address').value = '';
+    document.getElementById('new-loc-region').value = '7';
+    document.getElementById('new-loc-type').value = 'SC';
+    document.getElementById('new-loc-legal').value = 'ЗАО «ТГТ»';
+    generateLocationCode();
+    const modal = document.getElementById('modal-add-location');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeAddLocationModal() {
+    const modal = document.getElementById('modal-add-location');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+
+    const codeInput = document.getElementById('new-loc-code');
+    codeInput.readOnly = false;
+    codeInput.classList.remove('bg-slate-200');
+
+    const btn = modal.querySelector('button[onclick^="saveEditedLocation"]');
+    if (btn) {
+        btn.innerText = 'Создать локацию';
+        btn.setAttribute('onclick', 'saveNewLocation()');
+    }
+    modal.querySelector('h3').innerText = 'Новая локация';
+}
+
+function generateLocationCode() {
+    const region = document.getElementById('new-loc-region').value;
+    const type = document.getElementById('new-loc-type').value;
+    const isPartner = type === 'ASC';
+    const min = isPartner ? 51 : 1;
+    const max = isPartner ? 99 : 50;
+
+    const existingCodes = getLocationsDB().filter(l => l.region === region).map(l => parseInt(l.code.substring(1), 10));
+    let nextNum = min;
+    while (existingCodes.includes(nextNum) && nextNum <= max) nextNum++;
+
+    document.getElementById('new-loc-code').value = region + nextNum.toString().padStart(2, '0');
+
+    const legalInput = document.getElementById('new-loc-legal');
+    if (legalInput) {
+        legalInput.value = isPartner ? '' : 'ЗАО «ТГТ»';
+    }
+}
+
+function saveNewLocation() {
+    const code = document.getElementById('new-loc-code').value;
+    const name = document.getElementById('new-loc-name').value.trim();
+    const city = document.getElementById('new-loc-city').value.trim();
+    const legal = document.getElementById('new-loc-legal').value.trim();
+    const address = document.getElementById('new-loc-address').value.trim();
+    const region = document.getElementById('new-loc-region').value;
+    const type = document.getElementById('new-loc-type').value;
+
+    if (!name || !city || !address) return alert('Заполните Название, Город и Адрес.');
+    if (type === 'ASC' && !legal) return alert('Для АСЦ обязательно укажите юридическое лицо.');
+
+    const locations = getLocationsDB();
+    if (locations.some(l => l.code === code)) return alert('Локация с таким кодом уже существует.');
+
+    locations.push({ code, region, city, type, legal: legal || 'ЗАО «ТГТ»', name, address, status: 'Активна' });
+    saveLocationsDB(locations);
+    closeAddLocationModal();
+    renderLocationsTable();
+}
+
+function openEditLocationModal(code) {
+    const loc = getLocationsDB().find(l => l.code === code);
+    if (!loc) return;
+
+    document.getElementById('new-loc-region').value = loc.region;
+    document.getElementById('new-loc-type').value = loc.type;
+    document.getElementById('new-loc-code').value = loc.code;
+    document.getElementById('new-loc-name').value = loc.name;
+    document.getElementById('new-loc-city').value = loc.city;
+    document.getElementById('new-loc-legal').value = loc.legal;
+    document.getElementById('new-loc-address').value = loc.address;
+
+    document.getElementById('new-loc-code').readOnly = true;
+    document.getElementById('new-loc-code').classList.add('bg-slate-200');
+
+    const modal = document.getElementById('modal-add-location');
+    const btn = modal.querySelector('button[onclick="saveNewLocation()"]');
+    if (btn) {
+        btn.innerText = 'Сохранить изменения';
+        btn.setAttribute('onclick', `saveEditedLocation('${code}')`);
+    }
+    modal.querySelector('h3').innerText = `Редактирование: ${loc.name}`;
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function saveEditedLocation(code) {
+    const locations = getLocationsDB();
+    const loc = locations.find(l => l.code === code);
+    if (!loc) return;
+
+    const name = document.getElementById('new-loc-name').value.trim();
+    const city = document.getElementById('new-loc-city').value.trim();
+    const legal = document.getElementById('new-loc-legal').value.trim();
+    const address = document.getElementById('new-loc-address').value.trim();
+    const type = document.getElementById('new-loc-type').value;
+
+    if (!name || !city || !address) return alert('Заполните Название, Город и Адрес.');
+    if (type === 'ASC' && !legal) return alert('Для АСЦ обязательно укажите юридическое лицо.');
+
+    loc.name = name;
+    loc.city = city;
+    loc.legal = legal || 'ЗАО «ТГТ»';
+    loc.address = address;
+    loc.type = type;
+
+    saveLocationsDB(locations);
+    closeAddLocationModal();
+    renderLocationsTable();
+}
+
+// ==========================================
+// ОБОРУДОВАНИЕ (equipment.html)
+// ==========================================
+// ==========================================
+// АДМИНКА: СПРАВОЧНИК ОБОРУДОВАНИЯ (equipment.html)
+// ==========================================
+function switchEquipTab(tab) {
+    ['brands', 'models', 'parts'].forEach(t => {
+        document.getElementById('eq-content-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('eq-btn-' + t);
+        btn.className = t === tab 
+            ? "tab-btn py-3 text-lg font-bold text-blue-600 border-b-2 border-blue-600"
+            : "tab-btn py-3 text-lg font-medium text-slate-500 hover:text-slate-800";
+    });
+
+    if (tab === 'brands') renderBrandsTable();
+    if (tab === 'models') renderModelsTable();
+    if (tab === 'parts') { updatePartFilters(); renderAdminPartsTable(); }
+}
+
+// --- Фильтры для деталей ---
+function updatePartFilters() {
+    const brandFilter = document.getElementById('part-brand-filter');
+    const modelFilter = document.getElementById('part-model-filter');
+    if (!brandFilter || !modelFilter) return;
+
+    const currentBrand = brandFilter.value;
+    const currentModel = modelFilter.value;
+
+    brandFilter.innerHTML = '<option value="">Все бренды</option>';
+    brandsDB.forEach(b => {
+        brandFilter.innerHTML += `<option value="${b.id}" ${currentBrand == b.id ? 'selected' : ''}>${b.name}</option>`;
+    });
+
+    modelFilter.innerHTML = '<option value="">Все модели</option>';
+    const filteredModels = currentBrand
+        ? modelsDB.filter(m => m.brandId == currentBrand)
+        : modelsDB;
+    filteredModels.forEach(m => {
+        modelFilter.innerHTML += `<option value="${m.id}" ${currentModel == m.id ? 'selected' : ''}>${m.sku} — ${m.name.substring(0, 30)}</option>`;
+    });
+}
+
+function onPartBrandFilterChange() {
+    // при смене бренда сбрасываем фильтр модели
+    document.getElementById('part-model-filter').value = '';
+    updatePartFilters();
+    renderAdminPartsTable();
+}
+
+// --- Поиск локации детали (по id) ---
+function findPartLocation(partId) {
+    for (const m of modelsDB) {
+        if (m.parts) {
+            const p = m.parts.find(x => x.id === partId);
+            if (p) return { model: m, part: p };
+        }
+    }
+    return null;
+}
+
+// --- Таблица деталей ---
+function renderAdminPartsTable() {
+    const tbody = document.getElementById('parts-admin-table-body');
+    if (!tbody) return;
+
+    const q = (document.getElementById('part-search').value || '').toLowerCase();
+    const brandId = document.getElementById('part-brand-filter').value;
+    const modelId = document.getElementById('part-model-filter').value;
+    const hideArchived = document.getElementById('hide-archived-parts').checked;
+
+    tbody.innerHTML = '';
+
+    // Собираем все детали со ссылкой на модель и бренд
+    const allParts = [];
+    modelsDB.forEach(m => {
+        (m.parts || []).forEach(p => {
+            allParts.push({ ...p, _model: m, _brandId: m.brandId });
+        });
+    });
+
+    const filtered = allParts.filter(p => {
+        const matchQ = !q || (p.name && p.name.toLowerCase().includes(q)) || (p.article && p.article.toLowerCase().includes(q));
+        const matchBrand = !brandId || p._brandId == brandId;
+        const matchModel = !modelId || p._model.id == modelId;
+        const matchArchive = !hideArchived || !p.archived;
+        return matchQ && matchBrand && matchModel && matchArchive;
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400 italic">Ничего не найдено</td></tr>`;
+        return;
+    }
+
+    filtered.forEach(p => {
+        const archiveBadge = p.archived
+            ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-200 text-slate-500">В архиве</span>`
+            : `<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-700">Активна</span>`;
+        tbody.innerHTML += `
+            <tr class="hover:bg-slate-50 ${p.archived ? 'opacity-60 bg-slate-50' : ''}">
+                <td class="p-3 font-mono text-xs">${p.article || '—'}</td>
+                <td class="p-3 font-medium">${p.name}</td>
+                <td class="p-3 text-slate-600 text-xs">${p._model.sku}</td>
+                <td class="p-3 font-mono text-xs text-blue-700">${p.cell || '—'}</td>
+                <td class="p-3">${archiveBadge}</td>
+                <td class="p-3 text-right space-x-2 whitespace-nowrap">
+                    <button onclick="openEditPartAdminModal(${p.id})" class="text-xs text-blue-600 hover:underline"><i class="fa-solid fa-pen mr-1"></i>Ред.</button>
+                    <button onclick="togglePartArchiveAdmin(${p.id})" class="text-xs text-slate-600 hover:underline">${p.archived ? 'Восстановить' : 'В архив'}</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+// --- Добавление детали ---
+function openAddPartAdminModal() {
+    document.getElementById('modal-part-title').innerText = 'Новая деталь';
+    document.getElementById('new-part-model').value = '';
+    document.getElementById('new-part-article').value = '';
+    document.getElementById('new-part-cell').value = '';
+    document.getElementById('new-part-name').value = '';
+    document.getElementById('new-part-img').value = '';
+    document.getElementById('new-part-material').value = '';
+    document.getElementById('new-part-dimensions').value = '';
+    document.getElementById('new-part-desc').value = '';
+    document.getElementById('new-part-note').value = '';
+    document.getElementById('new-part-archive').checked = false;
+    document.getElementById('modal-part-save').setAttribute('onclick', 'saveNewPartAdmin()');
+    document.getElementById('modal-part-save').innerText = 'Сохранить';
+    document.getElementById('modal-part').classList.remove('hidden');
+    document.getElementById('modal-part').classList.add('flex');
+
+    const select = document.getElementById('new-part-model');
+    select.innerHTML = '';
+    modelsDB.forEach(m => {
+        const brand = brandsDB.find(b => b.id === m.brandId);
+        select.innerHTML += `<option value="${m.id}">${brand ? brand.name : ''} — ${m.sku} — ${m.name.substring(0, 30)}</option>`;
+    });
+}
+
+function saveNewPartAdmin() {
+    const modelId = document.getElementById('new-part-model').value;
+    const article = document.getElementById('new-part-article').value.trim();
+    const cell = document.getElementById('new-part-cell').value.trim();
+    const name = document.getElementById('new-part-name').value.trim();
+    const img = document.getElementById('new-part-img').value.trim() || 'https://via.placeholder.com/200?text=No+Img';
+    const material = document.getElementById('new-part-material').value.trim();
+    const dimensions = document.getElementById('new-part-dimensions').value.trim();
+    const desc = document.getElementById('new-part-desc').value.trim();
+    const note = document.getElementById('new-part-note').value.trim();
+    const archived = document.getElementById('new-part-archive').checked;
+
+    if (!modelId || !article || !name) return alert('Заполните обязательные поля: Модель, Артикул, Наименование');
+
+    const model = modelsDB.find(m => m.id == modelId);
+    if (!model) return alert('Модель не найдена');
+
+    const allParts = modelsDB.flatMap(m => m.parts || []);
+    if (allParts.some(p => p.article && p.article.toUpperCase() === article.toUpperCase())) {
+        return alert('Деталь с таким артикулом уже существует.');
+    }
+
+    model.parts = model.parts || [];
+    model.parts.push({
+        id: Date.now(),
+        article,
+        name,
+        img,
+        cell,
+        material,
+        dimensions,
+        desc,
+        note,
+        archived
+    });
+
+    document.getElementById('modal-part').classList.add('hidden');
+    document.getElementById('modal-part').classList.remove('flex');
+    renderAdminPartsTable();
+}
+
+// --- Редактирование детали ---
+function openEditPartAdminModal(partId) {
+    const loc = findPartLocation(partId);
+    if (!loc) return;
+    const { model, part } = loc;
+
+    document.getElementById('modal-part-title').innerText = `Редактирование: ${part.name}`;
+    document.getElementById('new-part-article').value = part.article || '';
+    document.getElementById('new-part-cell').value = part.cell || '';
+    document.getElementById('new-part-name').value = part.name;
+    document.getElementById('new-part-img').value = part.img || '';
+    document.getElementById('new-part-material').value = part.material || '';
+    document.getElementById('new-part-dimensions').value = part.dimensions || '';
+    document.getElementById('new-part-desc').value = part.desc || '';
+    document.getElementById('new-part-note').value = part.note || '';
+    document.getElementById('new-part-archive').checked = !!part.archived;
+
+    document.getElementById('modal-part-save').setAttribute('onclick', `saveEditedPartAdmin(${partId})`);
+    document.getElementById('modal-part-save').innerText = 'Сохранить изменения';
+
+    const select = document.getElementById('new-part-model');
+    select.innerHTML = '';
+    modelsDB.forEach(m => {
+        const brand = brandsDB.find(b => b.id === m.brandId);
+        select.innerHTML += `<option value="${m.id}" ${m.id === model.id ? 'selected' : ''}>${brand ? brand.name : ''} — ${m.sku} — ${m.name.substring(0, 30)}</option>`;
+    });
+
+    document.getElementById('modal-part').classList.remove('hidden');
+    document.getElementById('modal-part').classList.add('flex');
+}
+
+function saveEditedPartAdmin(partId) {
+    const loc = findPartLocation(partId);
+    if (!loc) return;
+    const { model: oldModel, part } = loc;
+
+    const modelId = document.getElementById('new-part-model').value;
+    const newModel = modelsDB.find(m => m.id == modelId);
+    if (!newModel) return alert('Модель не найдена');
+
+    const article = document.getElementById('new-part-article').value.trim();
+    const name = document.getElementById('new-part-name').value.trim();
+    if (!article || !name) return alert('Артикул и наименование обязательны.');
+
+    const allParts = modelsDB.flatMap(m => m.parts || []);
+    if (allParts.some(p => p.id !== partId && p.article && p.article.toUpperCase() === article.toUpperCase())) {
+        return alert('Деталь с таким артикулом уже существует.');
+    }
+
+    part.article = article;
+    part.name = name;
+    part.cell = document.getElementById('new-part-cell').value.trim();
+    part.img = document.getElementById('new-part-img').value.trim() || part.img;
+    part.material = document.getElementById('new-part-material').value.trim();
+    part.dimensions = document.getElementById('new-part-dimensions').value.trim();
+    part.desc = document.getElementById('new-part-desc').value.trim();
+    part.note = document.getElementById('new-part-note').value.trim();
+    part.archived = document.getElementById('new-part-archive').checked;
+
+    if (newModel.id !== oldModel.id) {
+        oldModel.parts = oldModel.parts.filter(p => p.id !== partId);
+        newModel.parts = newModel.parts || [];
+        newModel.parts.push(part);
+    }
+
+    document.getElementById('modal-part').classList.add('hidden');
+    document.getElementById('modal-part').classList.remove('flex');
+    renderAdminPartsTable();
+}
+
+function togglePartArchiveAdmin(partId) {
+    const loc = findPartLocation(partId);
+    if (!loc) return;
+    loc.part.archived = !loc.part.archived;
+    renderAdminPartsTable();
+}
+
+function renderBrandsTable() {
+    const tbody = document.getElementById('brands-table-body');
+    if (!tbody) return;
+    const q = (document.getElementById('brand-search')?.value || '').toLowerCase();
+    const hideArchived = document.getElementById('hide-archived-brands')?.checked || false;
+
+    tbody.innerHTML = '';
+    brandsDB.filter(b => b.name.toLowerCase().includes(q) && (!hideArchived || !b.archived)).forEach(b => {
+        const modelCount = modelsDB.filter(m => m.brandId === b.id).length;
+        tbody.innerHTML += `
+            <tr class="hover:bg-slate-50 ${b.archived ? 'opacity-60 bg-slate-50' : ''}">
+                <td class="p-3 font-bold">${b.name}</td>
+                <td class="p-3 text-center">${modelCount}</td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold ${b.archived ? 'bg-slate-200 text-slate-500' : 'bg-emerald-100 text-emerald-700'}">${b.archived ? 'В архиве' : 'Активен'}</span></td>
+                <td class="p-3 text-right space-x-2">
+                    <button type="button" onclick="openEditBrandModal(${b.id})" class="text-xs text-blue-600 hover:underline"><i class="fa-solid fa-pen mr-1"></i>Ред.</button>
+                    <button type="button" onclick="toggleBrandArchive(${b.id})" class="text-xs text-slate-600 hover:underline">${b.archived ? 'Восстановить' : 'В архив'}</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+function openAddBrandModal() {
+    resetBrandModal();
+    const modal = document.getElementById('modal-brand');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function saveNewBrand() {
+    const name = document.getElementById('new-brand-name').value.trim();
+    const archived = document.getElementById('new-brand-archive').checked;
+    if (!name) return alert('Введите название бренда.');
+    if (brandsDB.some(b => b.name.toUpperCase() === name.toUpperCase())) {
+        return alert('Бренд с таким названием уже существует.');
+    }
+    brandsDB.push({
+        id: Date.now(),
+        name: name.toUpperCase(),
+        archived,
+        img: 'https://mns-basket-cdn-03.geobasket.net/vol2549/part254927/254927148/images/big/1.webp'
+    });
+    document.getElementById('modal-brand').classList.add('hidden');
+    document.getElementById('modal-brand').classList.remove('flex');
+    renderBrandsTable();
+    updateModelBrandFilters();
+}
+
+function toggleBrandArchive(id) {
+    const b = brandsDB.find(x => x.id === id);
+    if (b) { b.archived = !b.archived; renderBrandsTable(); }
+}
+
+function updateModelBrandFilters() {
+    const filter = document.getElementById('model-brand-filter');
+    const modalSelect = document.getElementById('new-model-brand');
+    if (!filter || !modalSelect) return;
+    filter.innerHTML = '<option value="">Все бренды</option>';
+    modalSelect.innerHTML = '';
+    brandsDB.filter(b => !b.archived).forEach(b => {
+        filter.innerHTML += `<option value="${b.id}">${b.name}</option>`;
+        modalSelect.innerHTML += `<option value="${b.id}">${b.name}</option>`;
+    });
+}
+
+function renderModelsTable() {
+    const tbody = document.getElementById('models-table-body');
+    if (!tbody) return;
+    const filterEl = document.getElementById('model-brand-filter');
+    const currentFilter = filterEl ? filterEl.value : '';
+    updateModelBrandFilters();
+    if (filterEl) filterEl.value = currentFilter;
+
+    const q = (document.getElementById('model-search')?.value || '').toLowerCase();
+    const brandId = filterEl ? filterEl.value : '';
+    const hideArchived = document.getElementById('hide-archived-models')?.checked || false;
+
+    tbody.innerHTML = '';
+    modelsDB.filter(m =>
+        (m.sku.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)) &&
+        (!brandId || m.brandId == brandId) &&
+        (!hideArchived || !m.archived)
+    ).forEach(m => {
+        const brand = brandsDB.find(b => b.id === m.brandId);
+        tbody.innerHTML += `
+            <tr class="hover:bg-slate-50 ${m.archived ? 'opacity-60 bg-slate-50' : ''}">
+                <td class="p-3 text-slate-600">${brand ? brand.name : '—'}</td>
+                <td class="p-3 font-mono text-xs">${m.sku}</td>
+                <td class="p-3 font-medium">${m.name}</td>
+                <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold ${m.archived ? 'bg-slate-200 text-slate-500' : 'bg-emerald-100 text-emerald-700'}">${m.archived ? 'В архиве' : 'Активна'}</span></td>
+                <td class="p-3 text-right space-x-2">
+                    <button type="button" onclick="openEditModelModal(${m.id})" class="text-xs text-blue-600 hover:underline"><i class="fa-solid fa-pen mr-1"></i>Ред.</button>
+                    <button type="button" onclick="toggleModelArchive(${m.id})" class="text-xs text-slate-600 hover:underline">${m.archived ? 'Восстановить' : 'В архив'}</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+function openAddModelModal() {
+    resetModelModal();
+    updateModelBrandFilters();
+    const modal = document.getElementById('modal-model');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function saveNewModel() {
+    const brandId = document.getElementById('new-model-brand').value;
+    const sku = document.getElementById('new-model-sku').value.trim();
+    const name = document.getElementById('new-model-name').value.trim();
+    const archived = document.getElementById('new-model-archive').checked;
+
+    if (!brandId || !sku || !name) {
+        return alert('Заполните все обязательные поля (Бренд, Артикул, Наименование).');
+    }
+    if (modelsDB.some(m => m.sku.toUpperCase() === sku.toUpperCase())) {
+        return alert('Модель с таким артикулом уже существует.');
+    }
+
+    modelsDB.push({
+        id: Date.now(),
+        brandId: parseInt(brandId, 10),
+        sku,
+        name,
+        archived,
+        img: 'https://mns-basket-cdn-03.geobasket.net/vol2549/part254927/254927148/images/big/1.webp',
+        parts: []
+    });
+    document.getElementById('modal-model').classList.add('hidden');
+    document.getElementById('modal-model').classList.remove('flex');
+    renderModelsTable();
+    renderBrandsTable();
+}
+
+function toggleModelArchive(id) {
+    const m = modelsDB.find(x => x.id === id);
+    if (m) { m.archived = !m.archived; renderModelsTable(); }
+}
+
+function openEditBrandModal(id) {
+    const b = brandsDB.find(x => x.id === id);
+    if (!b) return;
+    document.getElementById('modal-brand-title').innerText = `Редактирование: ${b.name}`;
+    document.getElementById('new-brand-name').value = b.name;
+    document.getElementById('new-brand-archive').checked = b.archived;
+    document.getElementById('modal-brand-save').setAttribute('onclick', `saveEditedBrand(${id})`);
+    document.getElementById('modal-brand-save').innerText = 'Сохранить изменения';
+    const modal = document.getElementById('modal-brand');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function saveEditedBrand(id) {
+    const b = brandsDB.find(x => x.id === id);
+    if (!b) return;
+    const newName = document.getElementById('new-brand-name').value.trim().toUpperCase();
+    if (!newName) return alert('Введите название.');
+    if (brandsDB.some(x => x.id !== id && x.name === newName)) return alert('Бренд уже существует.');
+    b.name = newName;
+    b.archived = document.getElementById('new-brand-archive').checked;
+    document.getElementById('modal-brand').classList.add('hidden');
+    document.getElementById('modal-brand').classList.remove('flex');
+    resetBrandModal();
+    renderBrandsTable();
+    renderModelsTable();
+}
+
+function openEditModelModal(id) {
+    const m = modelsDB.find(x => x.id === id);
+    if (!m) return;
+    updateModelBrandFilters();
+    document.getElementById('modal-model-title').innerText = `Редактирование: ${m.sku}`;
+    document.getElementById('new-model-brand').value = m.brandId;
+    document.getElementById('new-model-sku').value = m.sku;
+    document.getElementById('new-model-name').value = m.name;
+    document.getElementById('new-model-archive').checked = m.archived;
+    document.getElementById('modal-model-save').setAttribute('onclick', `saveEditedModel(${id})`);
+    document.getElementById('modal-model-save').innerText = 'Сохранить изменения';
+    const modal = document.getElementById('modal-model');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function saveEditedModel(id) {
+    const m = modelsDB.find(x => x.id === id);
+    if (!m) return;
+    const brandId = document.getElementById('new-model-brand').value;
+    const sku = document.getElementById('new-model-sku').value.trim();
+    const name = document.getElementById('new-model-name').value.trim();
+    if (!brandId || !sku || !name) return alert('Заполните все поля.');
+    if (modelsDB.some(x => x.id !== id && x.sku === sku)) return alert('Артикул уже существует.');
+    m.brandId = parseInt(brandId, 10);
+    m.sku = sku;
+    m.name = name;
+    m.archived = document.getElementById('new-model-archive').checked;
+    document.getElementById('modal-model').classList.add('hidden');
+    document.getElementById('modal-model').classList.remove('flex');
+    resetModelModal();
+    renderModelsTable();
+}
+
+function resetBrandModal() {
+    document.getElementById('new-brand-name').value = '';
+    document.getElementById('new-brand-archive').checked = false;
+    document.getElementById('modal-brand-title').innerText = 'Новый бренд';
+    document.getElementById('modal-brand-save').setAttribute('onclick', 'saveNewBrand()');
+    document.getElementById('modal-brand-save').innerText = 'Сохранить';
+}
+
+function resetModelModal() {
+    document.getElementById('new-model-sku').value = '';
+    document.getElementById('new-model-name').value = '';
+    document.getElementById('new-model-archive').checked = false;
+    document.getElementById('modal-model-title').innerText = 'Новая модель';
+    document.getElementById('modal-model-save').setAttribute('onclick', 'saveNewModel()');
+    document.getElementById('modal-model-save').innerText = 'Сохранить';
+}
+
+// ==========================================
+// СПРАВОЧНИК (reference.html)
+// ==========================================
+let refState = { screen: 'brands', brandId: null, modelId: null, query: '' };
+
+function refGoBack() {
+    if (refState.screen === 'parts') {
+        refState.screen = 'models';
+        refState.modelId = null;
+    } else if (refState.screen === 'models') {
+        refState.screen = 'brands';
+        refState.brandId = null;
+    }
+    document.getElementById('ref-search').value = '';
+    refState.query = '';
+    refRender();
+}
+
+function refSearch() {
+    refState.query = (document.getElementById('ref-search')?.value || '').toLowerCase();
+    refRender();
+}
+
+function refRender() {
+    const brandsScreen = document.getElementById('ref-screen-brands');
+    const modelsScreen = document.getElementById('ref-screen-models');
+    const partsScreen = document.getElementById('ref-screen-parts');
+    const backBtn = document.getElementById('ref-back-btn');
+    const title = document.getElementById('ref-title');
+    if (!brandsScreen) return;
+
+    brandsScreen.classList.add('hidden');
+    modelsScreen.classList.add('hidden');
+    partsScreen.classList.add('hidden');
+
+    if (refState.screen === 'brands') {
+        brandsScreen.classList.remove('hidden');
+        backBtn.classList.add('hidden');
+        title.innerText = 'Справочник — Бренды';
+
+        const grid = document.getElementById('ref-brands-grid');
+        grid.innerHTML = '';
+        const filtered = brandsDB.filter(b => !b.archived && (!refState.query || b.name.toLowerCase().includes(refState.query)));
+
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div class="text-slate-400 italic">Нет брендов</div>';
+            return;
+        }
+
+        filtered.forEach(b => {
+            const modelCount = modelsDB.filter(m => m.brandId === b.id && !m.archived).length;
+            grid.innerHTML += `
+                <div onclick="refOpenBrand(${b.id})" class="w-56 bg-white rounded-xl border border-slate-200 overflow-hidden cursor-pointer hover:shadow-lg hover:border-blue-400 transition">
+                    <div class="h-48 bg-slate-50 flex items-center justify-center p-3 border-b border-slate-100">
+                        <img src="${b.img}" class="max-w-full max-h-full object-contain">
+                    </div>
+                    <div class="p-4">
+                        <div class="font-bold text-slate-800">${b.name}</div>
+                        <div class="text-xs text-slate-500 mt-1">${modelCount} моделей</div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    if (refState.screen === 'models') {
+        modelsScreen.classList.remove('hidden');
+        backBtn.classList.remove('hidden');
+        const brand = brandsDB.find(b => b.id === refState.brandId);
+        title.innerText = `Справочник — ${brand ? brand.name : ''}`;
+
+        const grid = document.getElementById('ref-models-grid');
+        grid.innerHTML = '';
+        const filtered = modelsDB.filter(m =>
+            m.brandId === refState.brandId &&
+            !m.archived &&
+            (!refState.query || m.sku.toLowerCase().includes(refState.query) || m.name.toLowerCase().includes(refState.query))
+        );
+
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div class="text-slate-400 italic">Нет моделей</div>';
+            return;
+        }
+
+        filtered.forEach(m => {
+            grid.innerHTML += `
+                <div onclick="refOpenModel(${m.id})" class="w-56 bg-white rounded-xl border border-slate-200 overflow-hidden cursor-pointer hover:shadow-lg hover:border-blue-400 transition">
+                    <div class="h-48 bg-slate-50 flex items-center justify-center p-3 border-b border-slate-100">
+                        <img src="${m.img}" class="max-w-full max-h-full object-contain">
+                    </div>
+                    <div class="p-4">
+                        <div class="text-xs font-mono text-slate-500">${m.sku}</div>
+                        <div class="font-bold text-slate-800 text-sm leading-tight mt-1">${m.name}</div>
+                        <div class="text-xs text-blue-600 mt-2">Деталей: ${(m.parts || []).length}</div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    if (refState.screen === 'parts') {
+        partsScreen.classList.remove('hidden');
+        backBtn.classList.remove('hidden');
+        const model = modelsDB.find(m => m.id === refState.modelId);
+        title.innerText = `Справочник — ${model ? model.sku : ''}`;
+
+        const grid = document.getElementById('ref-parts-grid');
+        grid.innerHTML = '';
+        if (!model) return;
+
+        const filtered = (model.parts || []).filter(p =>
+            !refState.query ||
+            p.name.toLowerCase().includes(refState.query) ||
+            (p.article || '').toLowerCase().includes(refState.query)
+        );
+
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div class="text-slate-400 italic">Нет деталей</div>';
+            return;
+        }
+
+        filtered.forEach(p => {
+            const stockPart = parts.find(sp => sp.article === p.article);
+            const stockQty = stockPart ? stockPart.stock : 0;
+            const stockBadge = stockPart
+                ? (stockQty > 0
+                    ? `<span class="text-[11px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">На складе: ${stockQty}</span>`
+                    : `<span class="text-[11px] text-red-700 font-bold bg-red-50 border border-red-200 px-2 py-0.5 rounded">Нет на складе</span>`)
+                : `<span class="text-[11px] text-slate-500 font-bold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">Не поставляется</span>`;
+
+            grid.innerHTML += `
+                <div class="w-64 bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-lg hover:border-blue-400 transition flex flex-col">
+                    <div class="h-48 bg-slate-50 flex items-center justify-center p-3 border-b border-slate-100">
+                        <img src="${p.img}" class="max-w-full max-h-full object-contain">
+                    </div>
+                    <div class="p-4 flex flex-col flex-1">
+                        <div class="text-[11px] font-mono text-slate-500">${p.article || '—'}</div>
+                        <div class="font-bold text-slate-800 text-sm leading-snug mt-1">${p.name}</div>
+                        <div class="mt-3 text-xs text-slate-600 space-y-1">
+                            ${p.material ? `<div><span class="text-slate-400">Материал:</span> ${p.material}</div>` : ''}
+                            ${p.dimensions ? `<div><span class="text-slate-400">Размеры:</span> ${p.dimensions}</div>` : ''}
+                        </div>
+                        ${p.desc ? `<div class="mt-2 text-xs text-slate-500 leading-snug">${p.desc}</div>` : ''}
+                        ${p.note ? `<div class="mt-2 text-[11px] text-yellow-800 bg-yellow-50 p-2 rounded border border-yellow-100">📝 ${p.note}</div>` : ''}
+                        <div class="mt-auto pt-3">${stockBadge}</div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+}
+
+function refOpenBrand(brandId) {
+    refState.screen = 'models';
+    refState.brandId = brandId;
+    refState.query = '';
+    document.getElementById('ref-search').value = '';
+    refRender();
+}
+
+function refOpenModel(modelId) {
+    refState.screen = 'parts';
+    refState.modelId = modelId;
+    refState.query = '';
+    document.getElementById('ref-search').value = '';
+    refRender();
+}
+
+// ==========================================
+// НОВЫЙ АЛГОРИТМ РЕМОНТА И "МОЙ СТОЛ"
+// ==========================================
+function getDeskParts(userId) {
+    if (!userId) return [];
+    const saved = localStorage.getItem('tgt_desk_' + userId);
+    const list = saved ? JSON.parse(saved) : [];
+    return list.map(p => ({ ...p, qty: p.qty || 1 }));
+}
+
+function saveDeskParts(userId, deskParts) {
+    if (!userId) return;
+    localStorage.setItem('tgt_desk_' + userId, JSON.stringify(deskParts));
+}
+
+function isOnDesk(userId, article) {
+    return getDeskParts(userId).some(p => p.article === article);
+}
+
+function addNeededPartFromInput() {
+    const input = document.getElementById('needed-part-input');
+    const val = input.value.trim();
+    if (!val) return;
+
+    const model = modelsDB.find(m => m.sku === activeOrder.device);
+    if (!model) return alert('Модель не найдена в справочнике');
+    const part = (model.parts || []).find(p => val.startsWith(p.article));
+    if (!part) return alert('Деталь не найдена. Выберите вариант из списка.');
+
+    activeOrder.diagnosis.neededParts = activeOrder.diagnosis.neededParts || [];
+    if (activeOrder.diagnosis.neededParts.some(p => p.id === part.id)) {
+        return alert('Эта деталь уже в списке.');
+    }
+
+    activeOrder.diagnosis.neededParts.push({
+        id: part.id,
+        article: part.article,
+        name: part.name,
+        img: part.img,
+        cell: part.cell,
+        qty: 1
+    });
+    input.value = '';
+    renderWorkArea();
+}
+
+function removeNeededPart(partId) {
+    activeOrder.diagnosis.neededParts = (activeOrder.diagnosis.neededParts || []).filter(p => p.id !== partId);
+    renderWorkArea();
+}
+
+function confirmPartsTaken() {
+    const user = getCurrentUser();
+    const authorName = user ? `${user.fullName} (ID: ${user.id})` : 'Инженер';
+    const needed = activeOrder.diagnosis.neededParts || [];
+    const textEl = document.getElementById('defect-text');
+    activeOrder.diagnosis.text = textEl ? textEl.value.trim() : '';
+
+    needed.forEach(p => {
+        const onDesk = user && isOnDesk(user.id, p.article);
+        addLog(`Взял: ${p.name} (${p.article})${onDesk ? ' — со стола инженера' : ` из ячейки ${p.cell || '—'}`}`);
+    });
+
+    activeOrder.diagnosis.usedParts = [...needed];
+
+    activeOrder.stepLogs[1] = {
+        time: new Date().toLocaleString('ru-RU'),
+        user: authorName,
+        desc: `Диагностика завершена. Взято деталей: ${needed.length}. Заключение: ${activeOrder.diagnosis.text || '—'}`
+    };
+    activeOrder.currentStep = 2;
+    updateUI();
+}
+
+function togglePartUsed(partId, isUsed) {
+    const user = getCurrentUser();
+    if (!user) return;
+    const part = (activeOrder.diagnosis.neededParts || []).find(p => p.id === partId);
+    if (!part) return;
+
+    activeOrder.diagnosis.usedParts = activeOrder.diagnosis.usedParts || [];
+
+    if (isUsed) {
+        if (!activeOrder.diagnosis.usedParts.some(u => u.id === partId)) {
+            activeOrder.diagnosis.usedParts.push(part);
+        }
+    } else {
+        activeOrder.diagnosis.usedParts = activeOrder.diagnosis.usedParts.filter(u => u.id !== partId);
+
+        const action = confirm(
+            `Деталь «${part.name}» не пригодилась.\n\n` +
+            `Нажмите ОК — вернуть в ячейку ${part.cell || 'склада'}\n` +
+            `Нажмите Отмена — оставить на своём столе`
+        );
+        if (action) {
+            addLog(`Возвращена в ячейку ${part.cell || '—'}: ${part.name}`);
+        } else {
+            const desk = getDeskParts(user.id);
+            const existing = desk.find(d => d.article === part.article);
+            if (existing) {
+                existing.qty = (existing.qty || 1) + 1;
+            } else {
+                desk.push({ article: part.article, name: part.name, img: part.img, cell: part.cell, qty: 1 });
+            }
+            saveDeskParts(user.id, desk);
+            addLog(`Оставлено на столе инженера: ${part.name}`);
+            renderSidebar();
+            alert(`Деталь «${part.name}» теперь на вашем столе.\nВ следующем ремонте программа подскажет, что она у вас есть.`);
+        }
+    }
+    renderWorkArea();
+}
+
+function openDeskModal() {
+    const user = getCurrentUser();
+    if (!user) return;
+
+    let modal = document.getElementById('modal-desk');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-desk';
+        modal.className = 'fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50';
+        modal.innerHTML = `
+            <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full p-6 m-4 max-h-[85vh] flex flex-col">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-toolbox mr-2 text-blue-600"></i>Мой стол</h3>
+                    <button type="button" onclick="closeDeskModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-xl"></i></button>
+                </div>
+                <div class="flex-1 overflow-y-auto mb-4">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-500 sticky top-0">
+                            <tr>
+                                <th class="p-2 text-left">Артикул</th>
+                                <th class="p-2 text-left">Наименование</th>
+                                <th class="p-2 text-left">Ячейка</th>
+                                <th class="p-2 text-center">Кол-во</th>
+                                <th class="p-2 text-right">Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="desk-table-body" class="divide-y"></tbody>
+                    </table>
+                    <div id="desk-empty" class="hidden text-center text-slate-400 py-8 text-sm">
+                        <i class="fa-solid fa-toolbox text-4xl mb-2 text-slate-300"></i>
+                        <p>На вашем столе пусто</p>
+                    </div>
+                </div>
+                <div class="border-t pt-4">
+                    <label class="text-xs font-bold text-slate-600 mb-1 block">Взять ещё со склада</label>
+                    <div class="flex gap-2">
+                        <input list="all-parts-list" id="desk-take-input" placeholder="Артикул или название..." class="flex-1 border rounded-lg p-2 text-sm">
+                        <datalist id="all-parts-list"></datalist>
+                        <input type="number" id="desk-take-qty" value="1" min="1" class="w-20 border rounded-lg p-2 text-sm text-center">
+                        <button type="button" onclick="takePartToDesk()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold"><i class="fa-solid fa-plus mr-1"></i>Взять</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+
+    const datalist = document.getElementById('all-parts-list');
+    if (datalist) {
+        const allParts = [
+            ...(typeof masterPartsList !== 'undefined' ? masterPartsList : []),
+            ...(typeof availablePartsDB !== 'undefined' ? Object.values(availablePartsDB) : []),
+            ...(typeof modelsDB !== 'undefined' ? modelsDB.flatMap(m => m.parts || []) : [])
+        ];
+        const uniq = [];
+        const seen = new Set();
+        allParts.forEach(p => {
+            if (p && p.article && !seen.has(p.article)) {
+                seen.add(p.article);
+                uniq.push(p);
+            }
+        });
+        datalist.innerHTML = uniq.map(p => `<option value="${p.article} — ${p.name}">`).join('');
+    }
+
+    renderDeskTable();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeDeskModal() {
+    const modal = document.getElementById('modal-desk');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function renderDeskTable() {
+    const user = getCurrentUser();
+    if (!user) return;
+    const tbody = document.getElementById('desk-table-body');
+    const empty = document.getElementById('desk-empty');
+    const desk = getDeskParts(user.id);
+
+    tbody.innerHTML = '';
+    if (desk.length === 0) {
+        empty.classList.remove('hidden');
+    } else {
+        empty.classList.add('hidden');
+        desk.forEach((p, idx) => {
+            tbody.innerHTML += `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-2 font-mono text-xs">${p.article}</td>
+                    <td class="p-2 font-medium">${p.name}</td>
+                    <td class="p-2 font-mono text-xs text-slate-500">${p.cell || '—'}</td>
+                    <td class="p-2 text-center font-bold">${p.qty || 1}</td>
+                    <td class="p-2 text-right space-x-2">
+                        <button type="button" onclick="returnFromDesk(${idx})" class="text-xs text-red-600 hover:underline"><i class="fa-solid fa-arrow-rotate-left mr-1"></i>Вернуть</button>
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    const counter = document.getElementById('desk-counter');
+    if (counter) counter.textContent = desk.reduce((s, p) => s + (p.qty || 1), 0);
+}
+
+function takePartToDesk() {
+    const user = getCurrentUser();
+    if (!user) return;
+    const val = document.getElementById('desk-take-input').value.trim();
+    const qty = parseInt(document.getElementById('desk-take-qty').value, 10) || 1;
+    if (!val) return alert('Введите артикул или название.');
+
+    const allParts = [
+        ...(typeof masterPartsList !== 'undefined' ? masterPartsList : []),
+        ...(typeof availablePartsDB !== 'undefined' ? Object.values(availablePartsDB) : []),
+        ...modelsDB.flatMap(m => m.parts || [])
+    ];
+    const part = allParts.find(p => p.article && val.startsWith(p.article));
+    if (!part) return alert('Деталь не найдена.');
+
+    const desk = getDeskParts(user.id);
+    const existing = desk.find(d => d.article === part.article);
+    if (existing) {
+        existing.qty = (existing.qty || 1) + qty;
+    } else {
+        desk.push({ article: part.article, name: part.name, img: part.img, cell: part.cell, qty });
+    }
+    saveDeskParts(user.id, desk);
+
+    if (activeOrder) addLog(`Взял со склада: ${part.name} x${qty} (ячейка ${part.cell || '—'})`);
+
+    document.getElementById('desk-take-input').value = '';
+    document.getElementById('desk-take-qty').value = 1;
+    renderDeskTable();
+    renderSidebar();
+}
+
+function returnFromDesk(index) {
+    const user = getCurrentUser();
+    if (!user) return;
+    const desk = getDeskParts(user.id);
+    const p = desk[index];
+    if (!p) return;
+
+    const qty = parseInt(prompt(`Сколько вернуть «${p.name}»? (на столе: ${p.qty || 1})`, p.qty || 1), 10) || 0;
+    if (qty <= 0) return;
+
+    p.qty = (p.qty || 1) - qty;
+    if (p.qty <= 0) desk.splice(index, 1);
+
+    saveDeskParts(user.id, desk);
+    if (activeOrder) addLog(`Возвращено в ячейку ${p.cell || '—'}: ${p.name} x${qty}`);
+    renderDeskTable();
+    renderSidebar();
+}

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TGT Service - Справочник</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans h-screen flex overflow-hidden text-base">
+
+    <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-lg z-20 shrink-0"></aside>
+
+    <main class="flex-1 flex flex-col h-full overflow-hidden relative">
+		<header class="h-20 bg-white shadow-sm flex items-center px-8 z-10 shrink-0">
+			<div class="flex items-center space-x-4">
+				<button onclick="refGoBack()" id="ref-back-btn" class="hidden text-slate-500 hover:text-slate-800 transition">
+					<i class="fa-solid fa-arrow-left text-xl"></i>
+				</button>
+				<h1 id="ref-title" class="text-2xl font-bold text-slate-800">Справочник — Бренды</h1>
+			</div>
+		</header>
+
+		<div class="flex-1 overflow-auto p-8 max-w-7xl mx-auto w-full">
+
+			<!-- Большой поиск по центру -->
+			<div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-8 flex sticky top-0 z-10">
+				<div class="flex-1 relative">
+					<i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-slate-400 text-lg"></i>
+					<input type="text" id="ref-search" placeholder="Поиск по названию..." 
+						class="w-full pl-12 pr-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500 text-lg"
+						oninput="refSearch()">
+				</div>
+			</div>
+
+			<!-- Экран 1: Бренды -->
+			<div id="ref-screen-brands">
+                <div id="ref-brands-grid" class="flex flex-wrap gap-6"></div>
+            </div>
+
+            <!-- Экран 2: Модели бренда -->
+            <div id="ref-screen-models" class="hidden">
+                <div id="ref-models-grid" class="flex flex-wrap gap-6"></div>
+            </div>
+
+            <!-- Экран 3: Детали модели -->
+            <div id="ref-screen-parts" class="hidden">
+                <div id="ref-parts-grid" class="flex flex-wrap gap-6"></div>
+            </div>
+        </div>
+    </main>
+
+        <script src="data.js"></script>
+	<script src="script.js"></script>
+</body>
+</html>

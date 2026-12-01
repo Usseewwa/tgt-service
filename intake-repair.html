@@ -19,13 +19,9 @@
     <main class="flex-1 flex flex-col h-full overflow-hidden relative">
         <header class="h-20 bg-white shadow-sm flex items-center justify-between px-8 z-10 shrink-0">
             <h1 class="text-2xl font-bold text-slate-800">Оформление клиентского ремонта</h1>
-            <div class="flex items-center space-x-4">
-                <span class="text-base text-slate-500"><i class="fa-regular fa-calendar mr-2"></i> 15.11.2026 14:30</span>
-                <span id="intake-operator-badge" class="text-base text-slate-600 bg-slate-100 px-3 py-1 rounded-full inline-flex items-center">
-                    <i class="fa-solid fa-user mr-2 text-slate-400"></i>
-                    <span id="intake-operator-text">Приемщик: Загрузка...</span>
-                </span>
-            </div>
+			<div class="flex items-center space-x-4">
+				<span class="text-base text-slate-500"><i class="fa-regular fa-calendar mr-2"></i> 15.11.2026 14:30</span>
+			</div>
         </header>
 
         <div class="flex-1 overflow-auto p-8">
@@ -142,6 +138,58 @@
                         </div>
                     </div>
                 </div>
+				
+				<!-- 5. Юридические требования (только для гарантии) -->
+				<div id="field-requirement" class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 hidden">
+					<h2 class="text-lg font-bold text-slate-800 mb-4 border-b pb-2">5. Требование заказчика</h2>
+					<select class="w-full border border-slate-300 rounded-lg p-2.5 text-base outline-none">
+						<option>Безвозмездное устранение недостатков (ремонт)</option>
+						<option>Проведение проверки качества</option>
+						<option>Замена товара</option>
+						<option>Расторжение договора и возврат денег</option>
+					</select>
+				</div>
+
+				<!-- 6. Откуда узнали -->
+				<div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+					<label class="block text-sm text-slate-500 mb-1">Откуда узнали о нас</label>
+					<select class="w-full border border-slate-300 rounded-lg p-2.5 text-base outline-none">
+						<option>Google</option>
+						<option>Яндекс</option>
+						<option>Рекомендация</option>
+						<option>Гарантийный талон</option>
+						<option>Соцсети</option>
+					</select>
+				</div>
+
+				<!-- 7. Сроки и калькуляция -->
+				<div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+					<h2 class="text-lg font-bold text-slate-800 mb-4 border-b pb-2">7. Сроки и калькуляция</h2>
+					<div class="grid grid-cols-2 gap-4 mb-4">
+						<div>
+							<label class="block text-sm text-slate-500 mb-1">Дней на ремонт</label>
+							<input type="number" id="days-input" value="14" oninput="calcDate()" class="w-full border border-slate-300 rounded-lg p-2.5 text-base outline-none">
+						</div>
+						<div>
+							<label class="block text-sm text-slate-500 mb-1">Плановая дата</label>
+							<input type="text" id="deadline-date" readonly class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-base font-bold text-blue-600 outline-none">
+						</div>
+					</div>
+					<div id="pricing-block" class="grid grid-cols-3 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200 hidden">
+						<div>
+							<label class="block text-xs text-slate-500 mb-1">Стоимость работ (BYN)</label>
+							<input type="number" id="cost-work" value="0" oninput="calcTotal()" class="w-full border border-slate-300 rounded-lg p-2.5 text-base outline-none">
+						</div>
+						<div>
+							<label class="block text-xs text-slate-500 mb-1">Стоимость ЗЧ (BYN)</label>
+							<input type="number" id="cost-parts" value="0" oninput="calcTotal()" class="w-full border border-slate-300 rounded-lg p-2.5 text-base outline-none">
+						</div>
+						<div>
+							<label class="block text-xs text-slate-500 mb-1">ИТОГО</label>
+							<input type="text" id="cost-total" readonly value="0.00 BYN" class="w-full bg-slate-200 border border-slate-300 rounded-lg p-2.5 text-base font-bold outline-none">
+						</div>
+					</div>
+				</div>
 
                 <!-- Кнопки -->
                 <div class="flex justify-end space-x-4 pt-4">
@@ -152,15 +200,20 @@
         </div>
     </main>
 
-    <script src="script.js"></script>
+        <script src="data.js"></script>
+	<script src="script.js"></script>
     <script>
-        function toggleRepairType() {
-            const selected = document.querySelector('input[name="order_type"]:checked');
-            const purchaseField = document.getElementById('field-purchase-date');
-            if (purchaseField && selected) {
-                purchaseField.classList.toggle('hidden', selected.value !== 'warranty');
-            }
-        }
+		function toggleRepairType() {
+			const selected = document.querySelector('input[name="order_type"]:checked');
+			const purchaseField = document.getElementById('field-purchase-date');
+			const reqField = document.getElementById('field-requirement');
+			const pricingBlock = document.getElementById('pricing-block');
+			if (!selected) return;
+			const isWarranty = selected.value === 'warranty';
+			if (purchaseField) purchaseField.classList.toggle('hidden', !isWarranty);
+			if (reqField) reqField.classList.toggle('hidden', !isWarranty);
+			if (pricingBlock) pricingBlock.classList.toggle('hidden', isWarranty);
+		}
 
         function submitRepairForm(e) {
             e.preventDefault();
@@ -200,15 +253,6 @@
             alert(`Заказ ${orderNum} создан.`);
             window.location.href = 'queue.html';
         }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            toggleRepairType();
-            const textEl = document.getElementById('intake-operator-text');
-            const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-            if (textEl && user) {
-                textEl.textContent = `Приемщик: ${user.fullName} (ID: ${user.id})`;
-            }
-        });
     </script>
 </body>
 </html>

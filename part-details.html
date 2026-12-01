@@ -91,6 +91,10 @@
                             <label class="text-slate-600 w-32 font-medium">Размеры:</label>
                             <input type="text" id="detail-dimensions-edit" class="border rounded px-2 py-1 text-base flex-1">
                         </div>
+							<div class="flex items-center space-x-3">
+							<label class="text-slate-600 w-32 font-medium">Ячейка:</label>
+							<input type="text" id="detail-cell-edit" class="border rounded px-2 py-1 text-base flex-1" placeholder="A-12">
+						</div>
                     </div>
 
                     <div class="mb-6">
@@ -126,7 +130,8 @@
         </div>
     </main>
 
-    <script src="script.js"></script>
+        <script src="data.js"></script>
+	<script src="script.js"></script>
     <script>
         const _origToggleEditMode = typeof toggleEditMode === 'function' ? toggleEditMode : null;
         if (_origToggleEditMode) {
